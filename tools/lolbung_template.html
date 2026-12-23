@@ -1,0 +1,1492 @@
+<!DOCTYPE html>
+<!--
+  lolbung_template.html — 롤붕이 나무위키 + 롤붕맨틀 사이트 템플릿(HTML/CSS/JS).
+
+  lolbung_build.py 가 아래 자리표시자들을 실제 값으로 바꿔 index.html을 만든다.
+    - 데이터 JSON 자리표시자 하나(밑줄 두 개로 감싼 이름): 문서·화자·임베딩·출제 풀 JSON 전체
+    - 수치 자리표시자들: 메시지 수, 어휘 수, 임베딩 차원, 풀 크기, 기간 등
+  자리표시자 이름을 이 주석에 그대로 적으면 빌드 치환에 같이 걸리므로 적지 않는다.
+
+  화면은 두 탭:
+    1) 롤붕맨틀 — 오늘의 단어를 맞히는 게임. 힌트 1 = 정답을 뺀 유사도 순위 100번째 단어와 유사도(%),
+       힌트 2 = 정답 글자 수. 추측할 때마다 그 단어의 유사도 순위·백분율을 보여 준다.
+    2) 나무위키 — 데이터에서 만든 위키 문서 122개, 검색·유사도 보기·인물 카드.
+  리더보드만 textdb.online 공개 KV를 선택적으로 쓰고, 나머지는 모두 이 파일 하나로 동작한다.
+  검색 노출을 막기 위해 noindex·nofollow 메타와 robots.txt를 둔다.
+-->
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>롤붕맨틀 · 롤붕이 나무위키</title>
+<style>
+:root{
+  --bg:#f4f6f7; --surface:#ffffff; --surface2:#f7f9fa; --surface3:#eef2f4;
+  --text:#1b2329; --text2:#5b6773; --text3:#8a96a3;
+  --line:#dfe5ea; --line2:#c9d3db;
+  --teal:#00a495; --teal-d:#00887c; --teal-l:#e3f6f3; --teal-ll:#f0fbf9;
+  --gold:#e3a019; --red:#e5484d; --purple:#7b6cf6;
+  --shadow:0 2px 10px rgba(18,40,50,.06); --shadow2:0 8px 28px rgba(18,40,50,.10);
+  --radius:14px;
+}
+html[data-theme="dark"]{
+  --bg:#0d1216; --surface:#161d24; --surface2:#1c252e; --surface3:#232e39;
+  --text:#e7eef4; --text2:#9fb0bf; --text3:#71818f;
+  --line:#2a3641; --line2:#3a4855;
+  --teal:#25c9b9; --teal-d:#12a596; --teal-l:#113330; --teal-ll:#0e2725;
+  --gold:#f0b23b; --red:#ff6b70; --purple:#9e92ff;
+  --shadow:0 2px 10px rgba(0,0,0,.35); --shadow2:0 10px 30px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Malgun Gothic","맑은 고딕","Nanum Gothic",sans-serif;line-height:1.65;-webkit-text-size-adjust:100%;word-break:keep-all;overflow-wrap:anywhere}
+button,input{font-family:inherit}
+button{cursor:pointer}
+.hidden{display:none !important}
+a{color:var(--teal-d)}
+::selection{background:var(--teal);color:#fff}
+
+/* ---------- header ---------- */
+.hdr{position:sticky;top:0;z-index:50;background:var(--surface);border-bottom:1px solid var(--line);box-shadow:var(--shadow)}
+.hdr::after{content:"";display:block;height:3px;background:linear-gradient(90deg,var(--teal) 0%,#3fd4c5 55%,#a6f0e7 100%)}
+.hdr-in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:14px;padding:9px 16px;min-height:56px}
+.brand{display:flex;align-items:center;gap:10px;cursor:pointer;flex-shrink:0}
+.logo{width:34px;height:34px;border-radius:9px;background:var(--teal);color:#fff;font-weight:800;font-size:17px;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 -3px 0 rgba(0,0,0,.15);letter-spacing:-1px}
+.btitle{font-weight:800;font-size:16.5px;letter-spacing:-0.4px;line-height:1.2}
+.bsub{font-size:10.5px;color:var(--text3);letter-spacing:0.2px;margin-top:1px}
+.tabs{display:flex;gap:6px;margin-left:auto;background:var(--surface3);padding:4px;border-radius:12px}
+.tab{border:0;background:transparent;padding:7px 14px;border-radius:9px;font-weight:700;font-size:13.5px;color:var(--text2);white-space:nowrap;transition:.15s}
+.tab.active{background:var(--surface);color:var(--teal-d);box-shadow:var(--shadow)}
+html[data-theme="dark"] .tab.active{color:var(--teal)}
+.iconbtn{border:1px solid var(--line);background:var(--surface2);color:var(--text);width:36px;height:36px;border-radius:10px;font-size:16px;flex-shrink:0}
+.wrap{max-width:1180px;margin:0 auto;padding:18px 16px 60px}
+
+/* ---------- wiki home ---------- */
+.hero{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:26px 26px 20px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;right:-70px;top:-70px;width:230px;height:230px;border-radius:50%;background:radial-gradient(circle at 30% 30%,var(--teal-l),transparent 70%);opacity:.9;pointer-events:none}
+.hero-badge{display:inline-block;font-size:11px;font-weight:800;letter-spacing:1.6px;color:var(--teal-d);background:var(--teal-l);padding:3px 10px;border-radius:999px}
+.hero h1{font-size:clamp(24px,3.4vw,34px);margin:10px 0 6px;letter-spacing:-1px;font-weight:800}
+.hero h1 span{color:var(--teal)}
+.hero p.lead{margin:0 0 16px;color:var(--text2);font-size:14.5px}
+.statrow{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+.stat{background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.stat b{display:block;font-size:19px;letter-spacing:-.5px;color:var(--text)}
+.stat span{font-size:11.5px;color:var(--text2)}
+.searchbox{display:flex;align-items:center;gap:10px;background:var(--surface2);border:2px solid var(--line);border-radius:14px;padding:0 16px;transition:.15s}
+.searchbox:focus-within{border-color:var(--teal);box-shadow:0 0 0 4px var(--teal-l)}
+.searchbox input{flex:1;border:0;background:transparent;padding:14px 0;font-size:16px;color:var(--text);outline:none;min-width:0}
+.searchbox .sden{font-size:18px;opacity:.7}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+.chip{border:1px solid var(--line2);background:var(--surface);color:var(--text2);padding:6px 13px;border-radius:999px;font-size:13px;font-weight:600;transition:.12s}
+.chip:hover{border-color:var(--teal)}
+.chip.on{background:var(--teal);border-color:var(--teal);color:#fff}
+.cat-인물{--cc:#7b6cf6} .cat-용어·밈{--cc:#00a495} .cat-사건·화제{--cc:#e3a019} .cat-롤·게임{--cc:#2e8fe6} .cat-줄임말·드립{--cc:#e05a8a}
+.catchip{display:inline-block;font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:7px;background:color-mix(in srgb,var(--cc,var(--teal)) 15%,transparent);color:var(--cc,var(--teal-d))}
+.catchip.solid{background:var(--cc,var(--teal));color:#fff}
+.sec{margin-top:30px}
+.sec-h{display:flex;align-items:baseline;gap:10px;margin:0 0 12px}
+.sec-h h2{font-size:20px;margin:0;letter-spacing:-.5px}
+.sec-h small{color:var(--text3);font-size:12.5px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:11px}
+.ecard{text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:13px;padding:13px 14px 11px;display:flex;flex-direction:column;gap:4px;transition:.13s;box-shadow:var(--shadow);color:var(--text)}
+.ecard:hover{transform:translateY(-2px);border-color:var(--teal);box-shadow:var(--shadow2)}
+.ecard .catchip{align-self:flex-start}
+.ecard .t{font-weight:800;font-size:16px;letter-spacing:-.4px}
+.ecard .g{font-size:12.5px;color:var(--text2);line-height:1.45;min-height:2.9em}
+.ecard .m{font-size:11.5px;color:var(--text3);display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:2px}
+.ecard mark{background:var(--teal-l);color:var(--teal-d);border-radius:3px;padding:0 2px}
+.nores{color:var(--text2);padding:24px;text-align:center;border:1px dashed var(--line2);border-radius:13px}
+.toptags{display:flex;flex-wrap:wrap;gap:6px}
+.toptag{border:0;background:var(--surface2);border:1px solid var(--line);color:var(--text);padding:5px 11px;border-radius:9px;font-size:12.5px;font-weight:700}
+.toptag:hover{border-color:var(--teal);color:var(--teal-d)}
+.panelbox{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
+.two{display:grid;grid-template-columns:1.15fr .85fr;gap:14px}
+.two>*{min-width:0}
+.lb{display:flex;flex-direction:column;gap:7px}
+.lbrow{display:grid;grid-template-columns:22px 118px 1fr 58px;align-items:center;gap:8px;font-size:13px}
+.lbrow .rk{color:var(--text3);font-weight:800;text-align:right;font-size:12px}
+.lbrow .nm{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lbrow .bar{height:9px;border-radius:6px;background:var(--surface3);overflow:hidden}
+.lbrow .bar i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--teal),#5fe0d2)}
+.lbrow .cn{text-align:right;font-variant-numeric:tabular-nums;color:var(--text2);font-size:12px}
+.chartbox svg{width:100%;height:auto;display:block}
+.minibars{display:flex;gap:5px;align-items:flex-end;height:132px;padding-top:4px;overflow-x:auto;padding-bottom:4px}
+.minibar{flex:1 0 20px;min-width:20px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:9.5px;color:var(--text3);white-space:nowrap}
+.minibar i{width:100%;border-radius:5px 5px 0 0;background:linear-gradient(180deg,var(--teal),#7ae8dc);min-height:4px}
+.minibar b{font-size:11px;color:var(--text2);font-weight:700}
+.factlist{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fact{background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:8px 11px;font-size:12px;color:var(--text2)}
+.fact b{display:block;color:var(--text);font-size:14.5px}
+.spgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:10px}
+.spcard{background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:12px 13px;box-shadow:var(--shadow)}
+.spcard .top{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.spcard .nm{font-weight:800;font-size:14.5px;letter-spacing:-.3px}
+.spcard .ct{font-size:11.5px;color:var(--text3);white-space:nowrap}
+.spcard .dw{display:flex;flex-wrap:wrap;gap:4px;margin:7px 0 6px}
+.dtag{font-size:11.5px;background:var(--surface2);border:1px solid var(--line);padding:1px 7px;border-radius:6px;color:var(--text2)}
+.spcard .q{font-size:12px;color:var(--text2);border-left:2px solid var(--teal);padding-left:8px;line-height:1.5}
+
+/* ---------- wiki article ---------- */
+.crumb{font-size:12.5px;color:var(--text3);margin-bottom:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.crumb a{cursor:pointer;color:var(--teal-d);font-weight:600}
+.art{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px 24px 26px;box-shadow:var(--shadow)}
+.art-head h1{font-size:clamp(24px,3vw,31px);margin:6px 0 4px;letter-spacing:-1px;font-weight:800;border-bottom:3px solid var(--teal);display:inline-block;padding-bottom:4px}
+.tagline{color:var(--text2);font-size:14.5px;margin-top:6px}
+.art-meta{display:flex;flex-wrap:wrap;gap:6px 16px;margin:12px 0 10px;font-size:12.5px;color:var(--text2)}
+.art-meta b{color:var(--text)}
+.art-tools{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 16px}
+.btn{border:1px solid var(--line2);background:var(--surface2);color:var(--text);padding:8px 14px;border-radius:10px;font-size:13.5px;font-weight:700;transition:.12s}
+.btn:hover{border-color:var(--teal);color:var(--teal-d)}
+.btn.teal{background:var(--teal);border-color:var(--teal);color:#fff}
+.btn.teal:hover{background:var(--teal-d);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.art-body{display:flow-root}
+.infobox{float:right;width:300px;margin:0 0 16px 22px;border:1px solid var(--line2);border-radius:10px;overflow:hidden;font-size:13px;background:var(--surface);box-shadow:var(--shadow)}
+.infobox .ib-h{background:var(--teal);color:#fff;font-weight:800;text-align:center;padding:8px 10px;font-size:15px;letter-spacing:-.4px}
+.infobox table{width:100%;border-collapse:collapse}
+.infobox td{padding:6px 10px;border-top:1px solid var(--line);vertical-align:top}
+.infobox td.k{width:36%;color:var(--text2);font-weight:700;background:var(--surface2);white-space:nowrap}
+.infobox td.v{line-height:1.5}
+.infobox .ib-foot{border-top:1px solid var(--line);padding:6px 10px;font-size:11px;color:var(--text3);background:var(--surface2)}
+.toc{display:inline-block;min-width:230px;max-width:100%;border:1px solid var(--line2);border-radius:10px;padding:12px 18px 12px 14px;margin:6px 0 18px;background:var(--surface2)}
+.toc .th{font-weight:800;font-size:13.5px;margin-bottom:6px;color:var(--teal-d)}
+.toc ol{margin:0;padding-left:22px;font-size:13.5px;line-height:1.85}
+.toc a{cursor:pointer;color:var(--text);text-decoration:none;font-weight:600}
+.toc a:hover{color:var(--teal-d);text-decoration:underline}
+.art-body h2{font-size:20px;margin:26px 0 10px;padding-bottom:6px;border-bottom:2px solid var(--line2);letter-spacing:-.5px;font-weight:800;clear:left}
+.art-body h2 .num{color:var(--teal);margin-right:8px}
+.art-body p{margin:0 0 10px;font-size:14.8px;line-height:1.85}
+.art-body s{opacity:.55}
+.wl{color:var(--teal-d);font-weight:700;cursor:pointer;text-decoration:none;border-bottom:1px dashed color-mix(in srgb,var(--teal) 55%,transparent)}
+.wl:hover{background:var(--teal-l)}
+.wl-none{font-weight:600}
+.lore{list-style:none;margin:6px 0 6px;padding:0;display:flex;flex-direction:column;gap:6px;counter-reset:lore}
+.lore li{counter-increment:lore;display:flex;gap:9px;align-items:flex-start;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:8px 11px;font-size:14px;line-height:1.5}
+.lore li::before{content:counter(lore);flex-shrink:0;width:20px;height:20px;border-radius:6px;background:var(--teal);color:#fff;font-size:11.5px;font-weight:800;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.lore .it{flex:1;font-weight:600}
+.lore .badge{flex-shrink:0;font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;white-space:nowrap;align-self:center}
+.lore .badge.hit{background:var(--teal-l);color:var(--teal-d)}
+.lore .badge.zero{background:var(--surface3);color:var(--text3)}
+.lore .badge.split{background:var(--surface3);color:var(--text2);font-weight:700;white-space:normal}
+.lore-note{font-size:12px;color:var(--text3);margin:2px 0 10px 2px}
+blockquote.q{margin:9px 0;padding:10px 14px 9px 16px;border-left:4px solid var(--teal);background:var(--teal-ll);border-radius:0 10px 10px 0;font-size:14.5px;line-height:1.6}
+blockquote.q .meta{display:block;font-size:11.5px;color:var(--text3);margin-top:4px;font-weight:600}
+blockquote.q .meta b{color:var(--teal-d)}
+.relchips{display:flex;flex-wrap:wrap;gap:7px;margin:6px 0 10px}
+.relchip{border:1px solid var(--line2);background:var(--surface2);padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700;color:var(--text)}
+.relchip:hover{border-color:var(--teal);color:var(--teal-d)}
+details.fn{margin-top:20px;border-top:1px solid var(--line);padding-top:12px;font-size:12.5px;color:var(--text2)}
+details.fn summary{cursor:pointer;font-weight:800;color:var(--text)}
+details.fn ol{padding-left:20px;line-height:1.7}
+sup.fnref{color:var(--teal-d);font-weight:800;cursor:pointer;font-size:11px}
+
+/* ---------- mantle ---------- */
+.mantle-head{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:flex-end;margin-bottom:14px}
+.mantle-head h1{margin:0;font-size:clamp(24px,3vw,32px);letter-spacing:-1px}
+.mantle-head p{margin:4px 0 0;font-size:13.5px;color:var(--text2)}
+.modebar{display:flex;gap:6px;background:var(--surface3);padding:4px;border-radius:12px;flex-wrap:wrap}
+.mode{border:0;background:transparent;padding:8px 14px;border-radius:9px;font-weight:800;font-size:13px;color:var(--text2)}
+.mode.active{background:var(--surface);color:var(--teal-d);box-shadow:var(--shadow)}
+html[data-theme="dark"] .mode.active{color:var(--teal)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
+.banner{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--teal-l);border:1px solid color-mix(in srgb,var(--teal) 30%,transparent);color:var(--teal-d);border-radius:11px;padding:9px 13px;font-weight:800;font-size:13.5px;margin-bottom:12px}
+html[data-theme="dark"] .banner{color:var(--teal)}
+.banner small{font-weight:600;color:var(--text2);font-size:12px}
+.inputrow{display:flex;gap:8px}
+.inputrow input{flex:1;min-width:0;border:2px solid var(--line);background:var(--surface2);border-radius:12px;padding:12px 15px;font-size:16px;font-weight:700;color:var(--text);outline:none;letter-spacing:-.2px}
+.inputrow input:focus{border-color:var(--teal);box-shadow:0 0 0 4px var(--teal-l)}
+.inputrow .btn{padding:0 20px;font-size:15px;border-radius:12px}
+.suggest{display:none;margin-top:6px;border:1px solid var(--line2);border-radius:12px;background:var(--surface);box-shadow:var(--shadow2);overflow:hidden}
+.suggest.on{display:block}
+.sug{display:flex;justify-content:space-between;gap:10px;padding:8px 13px;font-size:14px;border-bottom:1px solid var(--line);cursor:pointer}
+.sug:last-child{border-bottom:0}
+.sug:hover,.sug.hi{background:var(--teal-l)}
+.sug b{font-weight:700}
+.sug span{font-size:11.5px;color:var(--text3);white-space:nowrap}
+.msg{min-height:20px;font-size:13px;font-weight:700;color:var(--red);margin:8px 2px 0}
+.msg.ok{color:var(--teal-d)}
+.ctrlrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.hints{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.hintbox{background:var(--surface2);border:1px dashed var(--line2);border-radius:10px;padding:8px 12px;font-size:13.5px}
+.hintbox b{color:var(--teal-d)}
+.latest{margin-top:14px}
+.latestcard{display:flex;align-items:center;gap:12px;background:var(--teal-ll);border:1px solid color-mix(in srgb,var(--teal) 35%,transparent);border-radius:13px;padding:12px 15px}
+.latestcard .lw{font-size:20px;font-weight:800;letter-spacing:-.4px}
+.latestcard .lp{font-size:13px;color:var(--text2)}
+.latestcard .lr{margin-left:auto;font-weight:800;color:var(--teal-d);font-size:15px;white-space:nowrap}
+.tablewrap{overflow-x:auto;margin-top:14px}
+.gtable{width:100%;border-collapse:collapse;font-size:13.5px}
+.gtable th{text-align:left;font-size:11.5px;color:var(--text3);padding:6px 8px;border-bottom:1px solid var(--line2);font-weight:700}
+.gtable td{padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+.gtable tr.latest td{background:var(--teal-ll);font-weight:800}
+.gtable td.n{color:var(--text3);font-size:11.5px;white-space:nowrap}
+.gtable td.w{font-weight:800;font-size:15px;white-space:nowrap}
+.gtable td.r{white-space:nowrap;font-weight:700;font-size:12.5px;color:var(--text2)}
+.gtable td.r.top{color:var(--teal-d)}
+.gtable td.r.out{color:var(--text3)}
+.pbar{height:12px;border-radius:7px;background:var(--surface3);overflow:hidden;min-width:70px}
+.pbar i{display:block;height:100%;border-radius:7px;background:linear-gradient(90deg,#ff8a5c,#ffd166 35%,#5fdccb 70%,var(--teal))}
+.gtable td.p{width:34%;min-width:90px}
+.gtable .pct{font-weight:800;font-variant-numeric:tabular-nums;margin-left:6px;font-size:12.5px;white-space:nowrap;flex-shrink:0}
+.gtable td.p{min-width:118px}
+.reveal{margin-top:14px;border:2px solid var(--teal);border-radius:14px;padding:14px 16px;background:var(--teal-ll)}
+.reveal h3{margin:0 0 4px;font-size:16px}
+.reveal .ans{font-size:26px;font-weight:800;letter-spacing:-.5px;color:var(--teal-d)}
+html[data-theme="dark"] .reveal .ans{color:var(--teal)}
+.nearlist{display:flex;flex-direction:column;gap:4px;margin-top:10px}
+.near{display:grid;grid-template-columns:24px 96px 1fr 52px;gap:8px;align-items:center;font-size:13px}
+.near .rk{color:var(--text3);font-size:11.5px;text-align:right}
+.near .w{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.near .pbar{height:8px}
+.near .pc{text-align:right;font-weight:700;font-size:12px;font-variant-numeric:tabular-nums}
+.statsline{margin-top:12px;font-size:12.5px;color:var(--text3);display:flex;gap:14px;flex-wrap:wrap}
+.statsline b{color:var(--text2)}
+.exlist{margin-top:14px;display:flex;flex-direction:column;gap:5px}
+.exrow{display:grid;grid-template-columns:26px 110px 1fr 56px;gap:8px;align-items:center;padding:6px 8px;border-radius:9px;font-size:13.5px;border:0;background:transparent;color:var(--text);text-align:left;width:100%}
+.exrow:hover{background:var(--teal-l)}
+.exrow .rk{color:var(--text3);font-weight:800;text-align:right;font-size:12px}
+.exrow .w{font-weight:800;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.exrow .pc{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+.about{margin-top:18px;background:var(--surface);border:1px dashed var(--line2);border-radius:14px;padding:14px 16px;font-size:13px;color:var(--text2);line-height:1.7}
+.about h3{margin:0 0 6px;font-size:14.5px;color:var(--text)}
+.about code{background:var(--surface3);padding:1px 5px;border-radius:5px;font-size:12px}
+/* ---------- 오늘의 리더보드 ---------- */
+.lbcard{margin-top:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:13px 15px;box-shadow:var(--shadow)}
+.lbcard-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+.lbcard-h .ttl{font-weight:800;font-size:15px;letter-spacing:-.3px}
+.lbcard-h .sub{font-size:11.5px;color:var(--text3);font-weight:700;font-variant-numeric:tabular-nums}
+.lbcard-h .refresh{margin-left:auto;border:1px solid var(--line2);background:var(--surface2);color:var(--text2);border-radius:9px;padding:5px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.lbcard-h .refresh:hover{border-color:var(--teal);color:var(--teal-d)}
+.lbstatus{font-size:12.5px;font-weight:700;color:var(--text2);margin:6px 0 2px;line-height:1.5}
+.lbstatus.ok{color:var(--teal-d)}
+html[data-theme="dark"] .lbstatus.ok{color:var(--teal)}
+.lbstatus.err{color:var(--red)}
+.lbform{display:flex;gap:8px;margin:8px 0 4px}
+.lbform input{flex:1;min-width:0;border:2px solid var(--line);background:var(--surface2);border-radius:11px;padding:10px 13px;font-size:15px;font-weight:700;color:var(--text);outline:none;letter-spacing:-.2px}
+.lbform input:focus{border-color:var(--teal);box-shadow:0 0 0 4px var(--teal-l)}
+.lbform .btn{padding:0 16px;border-radius:11px;font-size:14px;white-space:nowrap}
+.lbrows{display:flex;flex-direction:column;gap:5px;margin-top:8px}
+.lbrow2{display:grid;grid-template-columns:36px minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:7px 10px;border-radius:10px;background:var(--surface2);border:1px solid var(--line);font-size:13.5px}
+.lbrow2.me{border-color:var(--teal);background:var(--teal-ll)}
+.lbrow2 .rk{font-weight:800;font-size:12.5px;color:var(--text2);white-space:nowrap;text-align:center}
+.lbrow2 .nm{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lbrow2 .tr{font-weight:800;color:var(--teal-d);white-space:nowrap;font-variant-numeric:tabular-nums}
+html[data-theme="dark"] .lbrow2 .tr{color:var(--teal)}
+.lbrow2 .ht{font-size:11.5px;color:var(--text3);white-space:nowrap;font-variant-numeric:tabular-nums}
+.lbempty{font-size:13px;color:var(--text2);padding:10px 4px;text-align:center;border:1px dashed var(--line2);border-radius:10px;margin-top:8px}
+.lbnote{font-size:11.5px;color:var(--text3);margin-top:7px;line-height:1.55}
+.toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);background:#1c2a33;color:#fff;padding:10px 18px;border-radius:999px;font-size:13.5px;font-weight:700;opacity:0;pointer-events:none;transition:.25s;z-index:99;box-shadow:var(--shadow2);max-width:90vw;text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+footer{max-width:1180px;margin:0 auto;padding:0 16px 40px;color:var(--text3);font-size:12px;line-height:1.7}
+footer a{color:var(--text2)}
+
+@media (max-width:820px){
+  .two{grid-template-columns:1fr}
+  .statrow{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:640px){
+  .hdr-in{gap:6px;padding:7px 10px;flex-wrap:nowrap}
+  .logo{width:28px;height:28px;font-size:14px;border-radius:8px}
+  .brand{gap:7px;min-width:0;flex-shrink:1}
+  .brand>div{min-width:0}
+  .bt-extra{display:none}
+  .btitle{font-size:13.5px;letter-spacing:-.6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bsub{display:none}
+  .tabs{margin-left:auto;padding:3px;flex-shrink:0}
+  .tab{padding:6px 9px;font-size:12px}
+  .iconbtn{width:30px;height:30px;font-size:14px;border-radius:9px;flex-shrink:0}
+  .wrap{padding:12px 10px 46px}
+  .hero{padding:18px 15px 15px;border-radius:15px}
+  .art{padding:16px 14px 20px}
+  .infobox{float:none;width:100%;margin:0 0 14px}
+  .art-body h2{font-size:18px}
+  .art-body p{font-size:14.5px}
+  .lbrow{grid-template-columns:18px 88px 1fr 52px}
+  .near{grid-template-columns:20px 84px 1fr 44px}
+  .exrow{grid-template-columns:22px 92px 1fr 48px}
+  .panel{padding:13px}
+  .latestcard .lw{font-size:17px}
+  .gtable td.p{width:36%;min-width:104px}
+  .gtable td.w{font-size:14px}
+  .gtable td.r{font-size:11.5px}
+  .factlist{grid-template-columns:1fr}
+  .lbcard{padding:11px 12px}
+  .lbrow2{grid-template-columns:30px minmax(0,1fr) auto;gap:4px 7px;font-size:13px;padding:6px 8px}
+  .lbrow2 .ht{grid-column:2 / 4;justify-self:start}
+  .lbform input{font-size:14.5px;padding:9px 11px}
+  .lbform .btn{padding:0 12px;font-size:13px}
+}
+</style>
+</head>
+<body>
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="brand" id="brandBtn" title="롤붕맨틀 홈">
+      <div class="logo">롤</div>
+      <div>
+        <div class="btitle">롤붕맨틀 <span class="bt-extra">· 롤붕이 나무위키</span></div>
+        <div class="bsub">크사롤붕 23 · 16 롤붕이들 24 · __TOTAL_MSGS__ 메시지 아카이브</div>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" id="tabbtn-mantle">🎯 롤붕맨틀</button>
+      <button class="tab" id="tabbtn-wiki">📖 나무위키</button>
+    </nav>
+    <button class="iconbtn" id="themeBtn" title="다크/라이트 모드">🌙</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- ============ WIKI ============ -->
+  <section id="view-wiki" class="hidden">
+    <div id="wiki-home">
+      <div class="hero">
+        <span class="hero-badge">NAMU-TALK WIKI · 2026</span>
+        <h1>16 롤붕이들 23·24 <span>나무위키</span></h1>
+        <p class="lead">__DATE_START_DOT__ ~ __DATE_END_DOT__, 1기 「크사롤붕 23」 + 2기 「16 롤붕이들 24」를 합친 카카오톡 <b>__TOTAL_MSGS__개</b> 메시지를 그대로 박제한 친구들 백과사전.<br>두 파일 사이 __GAP_START_DOT__ ~ __GAP_END_DOT__은 아직 내보내기가 없어 비어 있다.</p>
+        <div class="statrow" id="statRow"></div>
+        <div class="searchbox">
+          <span class="sden">🔎</span>
+          <input id="q" placeholder="문서 검색 — 예: 녹음기, 명명백백, 보안관, 서창근…" autocomplete="off" enterkeyhint="search">
+        </div>
+        <div class="chips" id="catChips"></div>
+      </div>
+
+      <div class="sec" id="docsSec">
+        <div class="sec-h"><h2 id="docsTitle">문서 목록</h2><small id="docsCount"></small></div>
+        <div class="toptags" id="topTags" style="margin-bottom:12px"></div>
+        <div class="grid" id="entryGrid"></div>
+      </div>
+
+      <div class="sec" id="statsSec">
+        <div class="sec-h"><h2>📊 단톡방 통계</h2><small>__TOTAL_MSGS__개 메시지 집계 (1기 크사롤붕 23 __ERA1_MSGS__ + 2기 16 롤붕이들 24 __ERA2_MSGS__)</small></div>
+        <div class="two">
+          <div class="panelbox">
+            <div style="font-weight:800;font-size:14px;margin-bottom:10px">🗣️ 발화자 리더보드 <span style="font-weight:600;color:var(--text3);font-size:12px">(상위 15명)</span></div>
+            <div class="lb" id="leaderboard"></div>
+          </div>
+          <div class="panelbox chartbox">
+            <div style="font-weight:800;font-size:14px;margin-bottom:2px">🕒 시간대별 메시지</div>
+            <div id="hourChart"></div>
+            <div style="font-weight:800;font-size:14px;margin-top:10px">📅 월별 메시지</div>
+            <div class="minibars" id="monthBars"></div>
+            <div class="factlist" id="factList" style="margin-top:10px"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sec" id="peopleSec">
+        <div class="sec-h"><h2>🧑‍🤝‍🧑 인물 도감</h2><small>화자별 특징어(log-odds)와 실제 한마디</small></div>
+        <div class="spgrid" id="speakerGrid"></div>
+      </div>
+    </div>
+
+    <div id="wiki-article" class="hidden"></div>
+  </section>
+
+  <!-- ============ MANTLE ============ -->
+  <section id="view-mantle">
+    <div class="mantle-head">
+      <div>
+        <h1>🎯 롤붕맨틀</h1>
+        <p>__TOTAL_MSGS__개 카톡 문맥으로 만든 단어 유사도 게임 · <span id="mantleMeta"></span></p>
+      </div>
+      <div class="modebar" id="modeBar">
+        <button class="mode active" data-mode="daily">오늘의 롤붕맨틀</button>
+        <button class="mode" data-mode="random">무작위 한 판</button>
+        <button class="mode" data-mode="explorer">유사도 탐색기</button>
+      </div>
+    </div>
+
+    <div id="playPanel" class="panel">
+      <div class="banner"><span id="playBanner">오늘의 롤붕맨틀</span><small id="playSub"></small></div>
+      <div class="probebox" style="position:relative">
+        <div class="inputrow">
+          <input id="guessInput" placeholder="단어를 입력해 (자동완성 목록에서 골라도 돼)" autocomplete="off" enterkeyhint="search" spellcheck="false">
+          <button class="btn teal" id="guessBtn">추측</button>
+        </div>
+        <div class="suggest" id="guessSug"></div>
+      </div>
+      <div class="msg" id="playMsg"></div>
+      <div class="ctrlrow">
+        <button class="btn" id="hintBtn">💡 힌트 받기</button>
+        <button class="btn" id="giveBtn">🏳️ 포기하고 정답 보기</button>
+        <button class="btn" id="shareBtn">📋 결과 공유 복사</button>
+        <button class="btn" id="newRandomBtn">🎲 새 무작위 판</button>
+      </div>
+      <div class="hints" id="hintArea"></div>
+      <div class="latest" id="latestCard"></div>
+      <div class="reveal hidden" id="revealBox"></div>
+      <div class="lbcard hidden" id="lbCard" aria-live="polite">
+        <div class="lbcard-h">
+          <span class="ttl">🏆 오늘의 리더보드</span>
+          <span class="sub" id="lbDate"></span>
+          <button class="refresh" id="lbRefresh" type="button" title="다른 친구 기록 새로 불러오기">↻ 새로고침</button>
+        </div>
+        <div class="lbstatus" id="lbStatus"></div>
+        <div class="lbform hidden" id="lbForm">
+          <input id="lbNick" maxlength="12" placeholder="닉네임 (최대 12자)" autocomplete="nickname" enterkeyhint="done" spellcheck="false">
+          <button class="btn teal" id="lbReg" type="button">기록 등록</button>
+        </div>
+        <div class="lbrows" id="lbRows"></div>
+        <div class="lbnote" id="lbNote">순위: 적은 시도(트) → 적은 힌트 → 먼저 등록한 순 · 오늘의 롤붕맨틀을 맞힌 기록만 올라가 · 닉네임 외 개인정보는 보내지 않아 (무료 공유 저장소 textdb.online)</div>
+      </div>
+      <div class="tablewrap">
+        <table class="gtable">
+          <thead><tr><th>#</th><th>단어</th><th>유사도</th><th>순위</th></tr></thead>
+          <tbody id="guessBody"></tbody>
+        </table>
+      </div>
+      <div class="statsline" id="statsLine"></div>
+    </div>
+
+    <div id="explorerPanel" class="panel hidden">
+      <div class="banner"><span>🔍 유사도 탐색기</span><small>톡방 문맥에서 가장 비슷하게 쓰이는 단어 TOP 20</small></div>
+      <div class="probebox">
+        <div class="inputrow">
+          <input id="explorerInput" placeholder="궁금한 단어를 입력해 (예: 녹음기, 엄대엄, 보안관)" autocomplete="off" spellcheck="false">
+          <button class="btn teal" id="explorerBtn">탐색</button>
+        </div>
+        <div class="suggest" id="explorerSug"></div>
+      </div>
+      <div class="msg" id="explorerMsg" style="color:var(--text2);font-weight:600"></div>
+      <div class="chips" id="explorerExamples" style="margin-top:4px"></div>
+      <div class="exlist" id="explorerList"></div>
+      <div id="explorerFoot" style="margin-top:10px"></div>
+    </div>
+
+    <div class="about">
+      <h3>📐 이 게임은 어떻게 계산했나</h3>
+      <p>1기 「크사롤붕 23」(__DATE_START__ ~ 2026-03-15)과 2기 「16 롤붕이들 24」(2026-09-01 ~ __DATE_END__)를 합친 톡방 메시지 <b>__TOTAL_MSGS__개</b>(그중 분석 가능한 __KEPT_MSGS__개)를 토큰화해, <b>같은 메시지 + 앞뒤 2개 메시지(3분 이내)</b>가 함께 쓰인 문맥을 셌습니다. 그 동시출현 행렬에 <b>Shifted PPMI</b>(α=0.75, shift=1)를 적용하고 <b>Truncated SVD __DIM__차원</b>으로 압축한 뒤 L2 정규화했습니다(상위 __DIM__개 특이값으로 PPMI 제곱합의 __CAPTURED_PCT__%를 설명). 단어 사전은 <b id="aboutVocab"></b>개, 출제 풀은 <b id="aboutPool"></b>개.</p>
+      <p>유사도(%)는 두 단어 벡터의 <b>코사인 유사도</b>를 <b>소수 둘째 자리</b>까지 표시한 것이고(예: 63.42%), 순위는 사전 <b id="aboutVocab2"></b>개 단어 전체 중 정답 단어와 가장 가까운 순서(1위=정답)입니다. 자모·초성(ㅋㅋ, ㄹㅇ)과 조사는 사전에서 제외했고, 문맥이 아니라 그날의 사건으로 뭉치는 단어(예: 명명백백 코퓰타파 주변)는 유사도가 100%에 가깝게 나올 수 있습니다. 조사 제거는 휴리스틱이라 일부 단어가 어색하게 잘렸을 수 있어요.</p>
+      <p>출제 풀은 톡방에서 가장 자주 쓰인 상위 500개 단어입니다. 욕설·민감어·범용 필러(진짜·아니·근데·그냥 등)는 빼고, 맞히면 재밌는 방 이름·밈·챔피언·팀·생활 단어만 담았습니다. 오늘의 롤붕맨틀은 한국 시간(KST) 날짜로 고정되고, 무작위 한 판은 이 500개 중에서 무작위로 뽑습니다.</p>
+      <p>힌트는 최대 2개까지 쓸 수 있습니다. <b>힌트 1</b>은 정답과 문맥이 100번째로 가까운 단어와 유사도(%), <b>힌트 2</b>는 정답의 글자 수를 알려줍니다.</p>
+      <p>오늘의 롤붕맨틀을 <b>맞히면</b> 닉네임을 등록해 오늘의 리더보드에 오를 수 있습니다. 리더보드는 무료 공유 저장소(textdb.online)에 날짜별 키로 저장되고, 서버로 보내는 건 닉네임·시도 횟수·힌트 수·등록 시각뿐입니다. 포기한 판은 리더보드에 오르지 않습니다.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <b>롤붕맨틀 · 롤붕이 나무위키</b> — 원본: 카카오톡 「크사롤붕 23」 (__DATE_START__ ~ 2026-03-15, __ERA1_LINES__줄) + 「16 롤붕이들 24」 (2026-09-01 ~ __DATE_END__, __ERA2_LINES__줄) 병합 내보내기 (총 __TOTAL_LINES__줄 · __GAP_START__ ~ __GAP_END__ 공백 있음). 통계·발췌·임베딩은 모두 로컬에서 생성했고, 외부 요청은 오늘의 리더보드(textdb.online)뿐입니다. 전화번호·주소·이메일·계좌 등 민감정보는 제외했고, 검색 엔진에는 노출되지 않도록 noindex로 막아 두었습니다.
+  녹음기 목록 등 멤버 제공 정보는 "톡방 언급 N회" 배지로 실제 대화 근거와 구분해 표시했습니다. 친구들 장난을 나무위키 풍으로 정리한 문서이니 가볍게 봐 주세요.
+</footer>
+
+<div class="toast" id="toast"></div>
+<script id="data" type="application/json">__LOLBUNG_DATA__</script>
+<script>
+(function(){
+'use strict';
+var RAW = JSON.parse(document.getElementById('data').textContent);
+var ENTRIES = RAW.entries;
+var BY_TITLE = {}; ENTRIES.forEach(function(e){ BY_TITLE[e.title] = e; });
+var ALIAS = RAW.aliases || {};
+var CATS = RAW.cats;
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function fmtNum(n){ try{ return Number(n).toLocaleString('ko-KR'); }catch(e){ return ''+n; } }
+function clamp(n,a,b){ return Math.max(a, Math.min(b,n)); }
+var toastTimer=null;
+function toast(msg){
+  var t=$('toast'); t.textContent=msg; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer=setTimeout(function(){ t.classList.remove('on'); }, 2200);
+}
+function resolveTitle(name){
+  if(BY_TITLE[name]) return name;
+  var a = ALIAS[name]; if(a && BY_TITLE[a]) return a;
+  return null;
+}
+
+/* =========================================================== theme */
+(function(){
+  var saved=null; try{ saved=localStorage.getItem('lolbung_theme'); }catch(e){}
+  if(saved){ document.documentElement.setAttribute('data-theme', saved); }
+  function sync(){ $('themeBtn').textContent = document.documentElement.getAttribute('data-theme')==='dark' ? '☀️' : '🌙'; }
+  sync();
+  $('themeBtn').addEventListener('click', function(){
+    var cur = document.documentElement.getAttribute('data-theme')==='dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', cur);
+    try{ localStorage.setItem('lolbung_theme', cur); }catch(e){}
+    sync();
+  });
+})();
+
+/* =========================================================== tabs */
+function switchTab(name){
+  var wiki = name==='wiki';
+  $('view-wiki').classList.toggle('hidden', !wiki);
+  $('view-mantle').classList.toggle('hidden', wiki);
+  $('tabbtn-wiki').classList.toggle('active', wiki);
+  $('tabbtn-mantle').classList.toggle('active', !wiki);
+  if(wiki){
+    /* 위키 탭 = 위키 홈 (열려 있던 문서는 닫고 #wiki 로) */
+    $('wiki-article').classList.add('hidden');
+    $('wiki-home').classList.remove('hidden');
+    try{ history.replaceState(null,'', '#wiki'); }catch(err){}
+  } else {
+    /* 롤붕맨틀 = 메인. 위키 해시(#wiki·#doc=)에서 넘어올 때만 #main 으로 바꾼다 (루트 URL 은 해시 없는 그대로 둠) */
+    var h0 = location.hash || '';
+    if(h0 && h0.indexOf('main') < 0 && h0.indexOf('mantle') < 0){
+      try{ history.replaceState(null,'', '#main'); }catch(err){}
+    }
+  }
+  window.scrollTo({top:0, behavior:'instant'});
+  if(!wiki){ initMantle(); }
+}
+$('tabbtn-wiki').addEventListener('click', function(){ switchTab('wiki'); });
+$('tabbtn-mantle').addEventListener('click', function(){ switchTab('mantle'); });
+$('brandBtn').addEventListener('click', function(){ switchTab('mantle'); setMode('daily'); });
+
+/* =========================================================== wiki text formatter */
+function fmt(text){
+  var t = esc(text);
+  t = t.replace(/~~(.+?)~~/g, '<s>$1</s>');
+  t = t.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, function(m, a, b){
+    var label = b || a;
+    var target = resolveTitle(a);
+    if(target){ return '<a class="wl" data-title="'+esc(target)+'">'+esc(label)+'</a>'; }
+    return '<span class="wl-none">'+esc(label)+'</span>';
+  });
+  return t;
+}
+document.addEventListener('click', function(ev){
+  var el = ev.target.closest ? ev.target.closest('.wl,[data-title]') : null;
+  if(el && el.getAttribute('data-title') && !el.classList.contains('ecard') && !el.classList.contains('relchip')){ /* handled below */ }
+});
+
+/* =========================================================== WIKI HOME */
+var ST = RAW.stats;
+var state = { q:'', cat:'전체' };
+
+var SEARCH_TEXT = {};
+ENTRIES.forEach(function(e){
+  var s = [e.title, (e.aliases||[]).join(' '), e.tagline].join(' ');
+  e.sections.forEach(function(sec){
+    if(sec.p) s += ' ' + sec.p.join(' ');
+    if(sec.lore) s += ' ' + sec.lore.map(function(x){ return x.t; }).join(' ');
+  });
+  SEARCH_TEXT[e.title] = s.toLowerCase();
+});
+
+function renderHero(){
+  $('statRow').innerHTML =
+    '<div class="stat"><b>'+fmtNum(ST.total_messages)+'</b><span>개 메시지</span></div>'+
+    '<div class="stat"><b>'+ST.speaker_count+'</b><span>명의 화자</span></div>'+
+    '<div class="stat"><b>'+fmtNum(ST.active_days)+'</b><span>일 활동일</span></div>'+
+    '<div class="stat"><b>'+ENTRIES.length+'</b><span>개 위키 문서</span></div>';
+  var cats = ['전체'].concat(CATS);
+  $('catChips').innerHTML = cats.map(function(c){
+    return '<button class="chip'+(state.cat===c?' on':'')+'" data-cat="'+esc(c)+'">'+esc(c)+(c==='전체'?'':(' <span style="opacity:.65;font-weight:500">'+ENTRIES.filter(function(e){return e.cat===c;}).length+'</span>'))+'</button>';
+  }).join('');
+  var tops = ['녹음기','명명백백','보안관','엄대엄','서창근','신원준','옥영균','장동우','이학성','최예찬','2026 롤드컵','정글 나피리 연구소','가로등 아래','유부녀','롤붕맨틀'];
+  $('topTags').innerHTML = tops.map(function(t){
+    return '<button class="toptag" data-title="'+esc(t)+'">#'+esc(t)+'</button>';
+  }).join('');
+}
+
+function renderEntryGrid(){
+  var q = state.q.trim().toLowerCase();
+  var list = ENTRIES.filter(function(e){
+    if(state.cat !== '전체' && e.cat !== state.cat) return false;
+    if(!q) return true;
+    return SEARCH_TEXT[e.title].indexOf(q) >= 0;
+  });
+  var order = RAW.cats.slice();
+  list = list.slice().sort(function(a,b){
+    if(state.cat === '전체' && q===''){
+      var d = order.indexOf(a.cat) - order.indexOf(b.cat); if(d) return d;
+    }
+    return b.count - a.count;
+  });
+  $('docsTitle').textContent = q ? '“'+state.q.trim()+'” 검색 결과' : (state.cat==='전체' ? '문서 목록' : state.cat + ' 문서');
+  $('docsCount').textContent = list.length + '개';
+  if(!list.length){
+    $('entryGrid').innerHTML = '<div class="nores" style="grid-column:1/-1">검색 결과가 없어. 다른 단어로 찾아봐 — 예: 녹음기, 보안관, 롤드컵</div>';
+    return;
+  }
+  $('entryGrid').innerHTML = list.map(function(e){
+    return '<button class="ecard" data-title="'+esc(e.title)+'">'+
+      '<span class="catchip cat-'+esc(e.cat)+'">'+esc(e.cat)+'</span>'+
+      '<span class="t">'+esc(e.title)+'</span>'+
+      '<span class="g">'+esc(e.tagline||'')+'</span>'+
+      '<span class="m">언급 '+fmtNum(e.count)+'개'+(e.peak!=='-' ? ' · 피크 '+esc(e.peak) : '')+'</span>'+
+    '</button>';
+  }).join('');
+}
+
+function renderStatsPanels(){
+  var spk = ST.speakers.slice(0,15);
+  var max = spk[0].count;
+  $('leaderboard').innerHTML = spk.map(function(s,i){
+    return '<div class="lbrow"><span class="rk">'+(i+1)+'</span><span class="nm" title="'+esc(s.name)+'">'+esc(s.name)+'</span>'+
+      '<span class="bar"><i style="width:'+Math.max(3, Math.round(s.count/max*100))+'%"></i></span><span class="cn">'+fmtNum(s.count)+'</span></div>';
+  }).join('');
+
+  // hour chart svg
+  var hours = ST.hours, hmax = Math.max.apply(null, hours);
+  var W = 560, H = 150, padL = 24, padB = 20, padT = 8;
+  var bw = (W - padL - 6) / 24;
+  var svg = '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="시간대별 메시지">';
+  for(var h=0; h<24; h++){
+    var bh = Math.max(1, (hours[h]/hmax) * (H - padT - padB));
+    var x = padL + h*bw + 1.5, y = H - padB - bh;
+    var col = hours[h]===hmax ? '#00a495' : (hours[h] > hmax*0.6 ? '#3fc9bb' : '#a9e6df');
+    svg += '<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+(bw-3).toFixed(1)+'" height="'+bh.toFixed(1)+'" rx="2.5" fill="'+col+'"><title>'+h+'시: '+fmtNum(hours[h])+'개</title></rect>';
+    if(h%3===0){ svg += '<text x="'+(padL+h*bw+bw/2).toFixed(1)+'" y="'+(H-5)+'" font-size="9.5" text-anchor="middle" fill="#8a96a3">'+h+'시</text>'; }
+  }
+  var peakH = 0; for(var ph=0; ph<24; ph++){ if(hours[ph] > hours[peakH]) peakH = ph; }
+  svg += '<text x="'+padL+'" y="11" font-size="9.5" fill="#8a96a3">최다 오후 '+peakH+'시 · '+fmtNum(hmax)+'개</text></svg>';
+  $('hourChart').innerHTML = svg;
+
+  var mons = ST.months, mmax = Math.max.apply(null, mons.map(function(m){return m.count;}));
+  $('monthBars').innerHTML = mons.map(function(m){
+    var mo = +m.ym.slice(5);
+    var lbl = (mo===9 || mo===1) ? (m.ym.slice(2,4)+'.'+mo) : (mo+'월');
+    return '<div class="minibar"><b>'+fmtNum(m.count)+'</b><i style="height:'+Math.round(m.count/mmax*78)+'px"></i><span>'+lbl+'</span></div>';
+  }).join('');
+
+  var facts = [
+    ['총 줄 수', fmtNum(ST.total_lines)+'줄'],
+    ['평균 (활동일)', Math.round(ST.avg_msgs_per_active_day)+'개/일'],
+    ['ㅋㅋ 메시지', fmtNum(ST.laugh_messages)+'개'],
+    ['질문(?) 메시지', fmtNum(ST.question_messages)+'개'],
+    ['사진 / 이모티콘', fmtNum(ST.media['사진'])+' / '+fmtNum(ST.media['이모티콘'])],
+    ['최다 활동일', ST.top_days[0].date+' ('+fmtNum(ST.top_days[0].count)+')']
+  ];
+  $('factList').innerHTML = facts.map(function(f){ return '<div class="fact">'+esc(f[0])+'<b>'+esc(f[1])+'</b></div>'; }).join('');
+
+  $('speakerGrid').innerHTML = RAW.speakers.map(function(s){
+    var q = s.quote ? '“'+esc(s.quote.text)+'”' : '';
+    var meta = s.quote ? '<span style="display:block;color:var(--text3);font-size:11px;margin-top:3px">'+esc(s.quote.date)+'</span>' : '';
+    return '<div class="spcard"><div class="top"><span class="nm">'+esc(s.name)+'</span><span class="ct">'+fmtNum(s.count)+'개</span></div>'+
+      '<div class="dw">'+s.distinctive.slice(0,6).map(function(d){ return '<span class="dtag">'+esc(d)+'</span>'; }).join('')+'</div>'+
+      (q ? '<div class="q">'+q+meta+'</div>' : '')+'</div>';
+  }).join('');
+}
+
+/* =========================================================== article */
+function openArticle(title){
+  var name = resolveTitle(title);
+  if(!name) return;
+  var e = BY_TITLE[name];
+  var art = $('wiki-article');
+  var toc = [];
+  e.sections.forEach(function(sec, i){ toc.push({i:i, h:sec.h}); });
+  toc.push({i:'quotes', h:'실제 톡방 발췌'});
+  toc.push({i:'rel', h:'연관 문서'});
+
+  var ibRows = (e.infobox||[]).map(function(r){ return '<tr><td class="k">'+esc(r[0])+'</td><td class="v">'+esc(r[1])+'</td></tr>'; }).join('');
+  ibRows += '<tr><td class="k">별칭</td><td class="v">'+esc((e.aliases||[]).slice(0,4).join(', ')||'-')+'</td></tr>';
+  ibRows += '<tr><td class="k">톡방 언급</td><td class="v">'+fmtNum(e.count)+'개 메시지 <sup class="fnref" data-fn="1">[1]</sup></td></tr>';
+  if(e.first!=='-'){
+    ibRows += '<tr><td class="k">첫 등장</td><td class="v">'+esc(e.first)+'</td></tr>';
+    ibRows += '<tr><td class="k">피크</td><td class="v">'+esc(e.peak)+' ('+fmtNum(e.topspk[0][1])+'회 이상)</td></tr>';
+  }
+  if(e.topspk && e.topspk.length){
+    ibRows += '<tr><td class="k">최다 화자</td><td class="v">'+esc(e.topspk[0][0])+' ('+fmtNum(e.topspk[0][1])+'회)</td></tr>';
+  }
+
+  var body = '';
+  e.sections.forEach(function(sec, i){
+    body += '<h2 id="sec-'+i+'"><span class="num">'+(i+1)+'.</span>'+esc(sec.h)+'</h2>';
+    if(sec.p){ body += sec.p.map(function(p){ return '<p>'+fmt(p)+'</p>'; }).join(''); }
+    if(sec.lore){
+      body += '<ol class="lore">'+sec.lore.map(function(it){
+        var badge = it.n > 0 ? '<span class="badge hit">톡방 언급 '+it.n+'회</span>'+(it.nOld!=null ? '<span class="badge split">크사롤붕 23 '+it.nOld+' · 롤붕이들 24 '+it.nNew+'</span>' : '') : '<span class="badge zero">목록 기반</span>';
+        return '<li><span class="it">'+esc(it.t)+'</span>'+badge+'</li>';
+      }).join('')+'</ol>';
+      if(sec.note) body += '<div class="lore-note">※ '+esc(sec.note)+'</div>';
+    }
+  });
+
+  body += '<h2 id="sec-quotes"><span class="num">'+(e.sections.length+1)+'.</span>실제 톡방 발췌</h2>';
+  body += '<div class="quotes">'+(e.quotes.length ? e.quotes.map(function(q){
+      return '<blockquote class="q">“'+esc(q.text)+'”<span class="meta"><b>'+esc(q.spk)+'</b> · '+esc(q.date)+' '+esc(q.time)+'</span></blockquote>';
+    }).join('') : '<p style="color:var(--text3);font-size:13.5px">톡방에 짧게 남은 발췌가 없어.</p>')+'</div>';
+
+  body += '<h2 id="sec-rel"><span class="num">'+(e.sections.length+2)+'.</span>연관 문서</h2>';
+  body += '<div class="relchips">'+(e.related.length ? e.related.map(function(t){ return '<button class="relchip" data-title="'+esc(t)+'">'+esc(t)+'</button>'; }).join('') : '<span style="color:var(--text3);font-size:13px">없음</span>')+'</div>';
+
+  body += '<details class="fn"><summary>각주 <span style="font-weight:600;color:var(--text3)">(펼치기)</span></summary><ol>'+
+    '<li>톡방 언급 수는 __DATE_START__ ~ __DATE_END__ 두 파일 병합 전체 메시지에서 이 문서의 대표 검색어(이름·별칭 등)가 포함된 메시지의 수입니다. 한 메시지에서 여러 번 나와도 1로 셉니다. (「크사롤붕 23」 = 2020-08 ~ 2026-03-15, 「롤붕이들 24」 = 2026-09 ~ 12)</li>'+
+    '<li>녹음기 목록 등 멤버 제공 항목의 "톡방 언급 N회" 배지는 그 항목이 실제 대화에 등장한 메시지 수입니다. 0회는 "목록 기반 정보"라는 뜻입니다.</li>'+
+    '<li>발췌문은 실제 카카오톡 메시지 원문이며, 전화번호·주소·이메일·계좌번호 등 민감정보가 포함된 메시지는 통째로 제외했습니다.</li>'+
+    '<li>위키 편집(?)은 <b>'+esc(RAW.meta.source)+'</b> 원본에서 자동 집계 + 수작업 정리한 것입니다.</li>'+
+    '</ol></details>';
+
+  switchTab('wiki');
+  art.innerHTML =
+    '<div class="crumb"><a id="crumbHome">📖 롤붕이 나무위키</a><span>›</span><span>'+esc(e.cat)+'</span><span>›</span><b>'+esc(e.title)+'</b></div>'+
+    '<article class="art">'+
+      '<div class="art-head"><span class="catchip cat-'+esc(e.cat)+' solid">'+esc(e.cat)+'</span><h1>'+esc(e.title)+'</h1><div class="tagline">'+esc(e.tagline||'')+'</div></div>'+
+      '<div class="art-meta">'+
+        '<span>톡방 언급 <b>'+fmtNum(e.count)+'</b>개</span>'+
+        (e.first!=='-' ? '<span>첫 등장 <b>'+esc(e.first)+'</b></span><span>피크 <b>'+esc(e.peak)+'</b></span>' : '')+
+        (e.topspk && e.topspk.length ? '<span>최다 화자 <b>'+esc(e.topspk[0][0])+'</b> ('+fmtNum(e.topspk[0][1])+'회)</span>' : '')+
+      '</div>'+
+      '<div class="art-tools">'+
+        '<button class="btn teal" id="goMantleBtn"'+(e.wikiWord ? ' data-word="'+esc(e.wikiWord)+'"' : ' disabled')+'>🔍 롤붕맨틀 유사도 보기'+(e.wikiWord ? '' : ' (사전에 없음)')+'</button>'+
+        '<button class="btn" id="backBtn">← 목록으로</button>'+
+      '</div>'+
+      '<div class="art-body">'+
+        '<aside class="infobox"><div class="ib-h">'+esc(e.title)+'</div><table>'+ibRows+'</table><div class="ib-foot">16 롤붕이들 23·24 나무위키 · 2026-12-23 기준</div></aside>'+
+        '<div class="toc"><div class="th">목차</div><ol>'+toc.map(function(t){ return '<li><a data-sec="'+t.i+'">'+esc(t.h)+'</a></li>'; }).join('')+'</ol></div>'+
+        body+
+      '</div>'+
+    '</article>';
+
+  $('wiki-home').classList.add('hidden');
+  art.classList.remove('hidden');
+
+  art.querySelector('#crumbHome').addEventListener('click', goWikiHome);
+  art.querySelector('#backBtn').addEventListener('click', goWikiHome);
+  art.querySelectorAll('.toc a').forEach(function(a){
+    a.addEventListener('click', function(){
+      var el = $('sec-'+a.getAttribute('data-sec'));
+      if(el) el.scrollIntoView({behavior:'smooth', block:'start'});
+    });
+  });
+  var gm = art.querySelector('#goMantleBtn');
+  if(gm && gm.getAttribute('data-word')){
+    gm.addEventListener('click', function(){ openExplorer(gm.getAttribute('data-word')); });
+  }
+  try{ history.replaceState(null,'', '#doc=' + encodeURIComponent(e.title)); }catch(err){}
+  window.scrollTo({top:0, behavior:'instant'});
+}
+
+function goWikiHome(){
+  $('wiki-article').classList.add('hidden');
+  $('wiki-home').classList.remove('hidden');
+  try{ history.replaceState(null,'', '#wiki'); }catch(err){}
+  window.scrollTo({top:0, behavior:'instant'});
+}
+
+/* wiki home events */
+$('q').addEventListener('input', function(){ state.q = this.value; renderEntryGrid(); });
+$('catChips').addEventListener('click', function(ev){
+  var b = ev.target.closest('.chip'); if(!b) return;
+  state.cat = b.getAttribute('data-cat');
+  Array.prototype.forEach.call($('catChips').children, function(c){ c.classList.toggle('on', c===b); });
+  renderEntryGrid();
+});
+document.addEventListener('click', function(ev){
+  var card = ev.target.closest ? ev.target.closest('.ecard,.toptag,.relchip') : null;
+  if(card && card.getAttribute('data-title')){ openArticle(card.getAttribute('data-title')); return; }
+  var wl = ev.target.closest ? ev.target.closest('.wl') : null;
+  if(wl && wl.getAttribute('data-title')){ openArticle(wl.getAttribute('data-title')); return; }
+  var fnref = ev.target.closest ? ev.target.closest('.fnref') : null;
+  if(fnref){ var d = document.querySelector('details.fn'); if(d){ d.open = !d.open; d.scrollIntoView({behavior:'smooth', block:'center'}); } }
+});
+
+renderHero(); renderEntryGrid(); renderStatsPanels();
+
+
+/* =========================================================== MANTLE */
+var WORDS = RAW.vocab, N = WORDS.length, DIM = RAW.dim;
+var WIDX = new Map(); WORDS.forEach(function(w,i){ WIDX.set(w,i); });
+var DF = RAW.df;
+var POOL = RAW.pool, POOLMAP = new Map(); POOL.forEach(function(p){ POOLMAP.set(p.w,p); });
+var VEC = (function(){
+  var bin = atob(RAW.emb); var bytes = new Uint8Array(bin.length);
+  for(var i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
+  var i8 = new Int8Array(bytes.buffer);
+  var v = new Float32Array(N*DIM);
+  for(var r=0;r<N;r++){
+    var sc = RAW.scale[r], norm=0, off=r*DIM;
+    for(var d=0;d<DIM;d++){ var x = i8[off+d]*sc; v[off+d]=x; norm += x*x; }
+    norm = Math.sqrt(norm) || 1;
+    for(var d2=0;d2<DIM;d2++) v[off+d2] /= norm;
+  }
+  return v;
+})();
+var simCache = new Map();
+function computeSims(ai){
+  if(simCache.has(ai)) return simCache.get(ai);
+  var sims = new Float32Array(N), base = ai*DIM;
+  for(var j=0;j<N;j++){
+    var s=0, off=j*DIM;
+    for(var d=0;d<DIM;d++) s += VEC[base+d]*VEC[off+d];
+    sims[j]=s;
+  }
+  var order = new Array(N); for(var k=0;k<N;k++) order[k]=k;
+  order.sort(function(a,b){ return sims[b]-sims[a]; });
+  var rank = new Int32Array(N); for(var k2=0;k2<N;k2++) rank[order[k2]]=k2;
+  var res = {sims:sims, order:order, rank:rank};
+  simCache.set(ai, res);
+  return res;
+}
+function pctVal(sim){ return clamp(sim*100, 0, 100); }
+function pctOf(sim){ /* 소수 둘째 자리까지 문자열로 (예: 63.42) */
+  var v = Math.round(sim*10000)/100;
+  if(v > 100) v = 100; if(v < 0) v = 0;
+  return v.toFixed(2);
+}
+
+$('mantleMeta').textContent = '단어 사전 '+fmtNum(N)+'개 · 출제 풀 '+POOL.length+'개 · '+DIM+'차원 문맥 임베딩';
+$('aboutVocab').textContent = fmtNum(N); $('aboutPool').textContent = POOL.length;
+if($('aboutVocab2')) $('aboutVocab2').textContent = fmtNum(N);
+
+/* ---------- storage ---------- */
+var LS_KEY = 'lolbung_mantle_v2';
+function loadST(){
+  var def = {dailyDate:'', daily:null, random:null, stats:{played:0, won:0, streak:0, maxStreak:0, guessTotal:0}};
+  try{
+    var raw = localStorage.getItem(LS_KEY); if(!raw) return def;
+    var o = JSON.parse(raw); if(!o || typeof o!=='object') return def;
+    o.stats = Object.assign(def.stats, o.stats||{});
+    return Object.assign(def, o);
+  }catch(e){ return def; }
+}
+function saveST(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(ST2)); }catch(e){} }
+var ST2 = loadST();
+function todayKey(){
+  try{ return new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date()); }
+  catch(e){ var d=new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
+}
+function hash32(s){ var h=2166136261; for(var i=0;i<s.length;i++){ h ^= s.charCodeAt(i); h = (h * 16777619) >>> 0; } return h; }
+/* 날짜별 정답 지정 (오늘의 롤붕맨틀). 지정한 날만 아래 단어를 쓰고, 나머지 날짜는 기존 해시 선택 그대로.
+   단, 사전(WIDX)에 있는 단어일 때만 적용한다. */
+var DAILY_OVERRIDES = {'2026-12-23': '육사시미'};
+function dailyWord(){
+  var tk = todayKey();
+  if(Object.prototype.hasOwnProperty.call(DAILY_OVERRIDES, tk)){
+    var ow = DAILY_OVERRIDES[tk];
+    if(WIDX.has(ow)) return ow;
+  }
+  return POOL[hash32('lolbung-manjle-'+tk) % POOL.length].w;
+}
+var MAX_HINTS = 2;
+function randWord(){ return POOL[Math.floor(Math.random()*POOL.length)].w; }
+
+var G = null;
+var mantleInit = false;
+
+function newGame(mode, word){
+  var wi = WIDX.get(word);
+  if(wi===undefined) return null;
+  var cs = computeSims(wi);
+  return {mode:mode, word:word, wi:wi, sims:cs.sims, rank:cs.rank, guesses:[], solved:false, gaveUp:false, hintsUsed:0, counted:false};
+}
+function serialize(g){ return {word:g.word, guesses:g.guesses, solved:g.solved, gaveUp:g.gaveUp, hintsUsed:g.hintsUsed, counted:g.counted}; }
+function applySaved(g, s){
+  if(!s || s.word!==g.word) return false;
+  g.guesses = s.guesses || []; g.solved = !!s.solved; g.gaveUp = !!s.gaveUp;
+  g.hintsUsed = Math.min(MAX_HINTS, Math.max(0, s.hintsUsed || 0)); g.counted = !!s.counted;
+  return true;
+}
+function persist(){
+  if(!G) return;
+  if(G.mode==='daily'){ ST2.dailyDate = todayKey(); ST2.daily = serialize(G); }
+  else { ST2.random = serialize(G); }
+  saveST();
+}
+
+function initMantle(){
+  if(mantleInit){ return; }
+  mantleInit = true;
+  var tk = todayKey();
+  if(ST2.dailyDate !== tk){ ST2.dailyDate = tk; ST2.daily = null; saveST(); }
+  setMode('daily');
+}
+
+/* ---------- mode switching ---------- */
+var currentMode = 'daily';
+function setMode(mode){
+  currentMode = mode;
+  Array.prototype.forEach.call($('modeBar').children, function(b){ b.classList.toggle('active', b.getAttribute('data-mode')===mode); });
+  $('playPanel').classList.toggle('hidden', mode==='explorer');
+  $('explorerPanel').classList.toggle('hidden', mode!=='explorer');
+  if(mode==='explorer'){ if(!$('explorerList').children.length) renderExplorerExamples(); return; }
+  if(mode==='daily'){
+    var w = dailyWord(); G = newGame('daily', w);
+    var saved = ST2.dailyDate===todayKey() ? ST2.daily : null;
+    if(saved && saved.word !== w){
+      /* 정답이 바뀐 날(날짜별 정답 지정 등): 옛 정답 기준으로 저장된 추측·힌트·등록 상태를 깨끗이 버린다 */
+      ST2.daily = null; saveST(); saved = null;
+      try{
+        var meOld = loadLbMe(); var tkOld = todayKey();
+        if(meOld && meOld.date === tkOld){ localStorage.removeItem('lolbung_mantle_lb_me'); localStorage.removeItem('lolbung_mantle_lb_cache_' + tkOld); }
+        LB_LAST = []; LB_LOADED_DATE = '';
+      }catch(e){}
+    }
+    applySaved(G, saved);
+    renderPlay(); 
+  } else if(mode==='random'){
+    if(ST2.random && WIDX.has(ST2.random.word)){ G = newGame('random', ST2.random.word); applySaved(G, ST2.random); }
+    else { G = newGame('random', randWord()); persist(); }
+    renderPlay();
+  }
+  $('playMsg').textContent=''; $('playMsg').className='msg';
+}
+$('modeBar').addEventListener('click', function(ev){
+  var b = ev.target.closest('.mode'); if(!b) return;
+  setMode(b.getAttribute('data-mode'));
+});
+$('newRandomBtn').addEventListener('click', function(){
+  if(currentMode!=='random'){ setMode('random'); }
+  G = newGame('random', randWord()); persist(); renderPlay();
+  $('playMsg').textContent='새 단어로 시작!'; $('playMsg').className='msg ok';
+  $('guessInput').value=''; $('guessInput').focus();
+  hideSuggest($('guessSug'));
+});
+
+/* ---------- autocomplete ---------- */
+function attachAutocomplete(input, sugBox, onPick){
+  var items = [], hi = -1;
+  function close(){ sugBox.classList.remove('on'); sugBox.innerHTML=''; items=[]; hi=-1; }
+  window.__closeSug = window.__closeSug || {};
+  function update(){
+    var q = input.value.trim().toLowerCase();
+    if(!q){ close(); return; }
+    var starts=[], inc=[];
+    for(var i=0;i<N;i++){
+      var w = WORDS[i];
+      if(w===q) continue;
+      if(w.indexOf(q)===0) starts.push(i);
+      else if(w.indexOf(q)>0) inc.push(i);
+    }
+    starts.sort(function(a,b){ return DF[b]-DF[a]; });
+    inc.sort(function(a,b){ return DF[b]-DF[a]; });
+    var idx = starts.concat(inc).slice(0,8);
+    items = idx.map(function(i){ return WORDS[i]; });
+    hi = -1;
+    if(!items.length){ close(); return; }
+    sugBox.innerHTML = items.map(function(w,i){
+      return '<div class="sug" data-i="'+i+'"><b>'+esc(w)+'</b><span>톡방 '+fmtNum(DF[WIDX.get(w)])+'개 메시지</span></div>';
+    }).join('');
+    sugBox.classList.add('on');
+  }
+  function pick(w){ input.value = w; close(); onPick(w); }
+  input.addEventListener('input', update);
+  input.addEventListener('focus', function(){ if(input.value.trim()) update(); });
+  input.addEventListener('keydown', function(ev){
+    if(!sugBox.classList.contains('on')) {
+      if(ev.key==='Enter'){ ev.preventDefault(); onPick(input.value.trim()); }
+      return;
+    }
+    if(ev.key==='ArrowDown'){ ev.preventDefault(); hi = Math.min(items.length-1, hi+1); highlight(); }
+    else if(ev.key==='ArrowUp'){ ev.preventDefault(); hi = Math.max(0, hi-1); highlight(); }
+    else if(ev.key==='Enter'){ ev.preventDefault(); if(hi>=0 && items[hi]) pick(items[hi]); else { var v0=input.value.trim().toLowerCase(); if(WIDX && !WIDX.has(v0) && items.length) pick(items[0]); else onPick(input.value.trim()); } }
+    else if(ev.key==='Escape'){ close(); }
+  });
+  function highlight(){
+    Array.prototype.forEach.call(sugBox.children, function(c,i){ c.classList.toggle('hi', i===hi); });
+  }
+  sugBox.addEventListener('mousedown', function(ev){
+    var s = ev.target.closest('.sug'); if(!s) return;
+    ev.preventDefault(); pick(items[+s.getAttribute('data-i')]);
+  });
+  input.addEventListener('blur', function(){ setTimeout(close, 120); });
+  return close;
+}
+var closeGuessSug = attachAutocomplete($('guessInput'), $('guessSug'), function(w){ if(w) submitGuess(w); });
+function hideSuggest(box){ box.classList.remove('on'); box.innerHTML=''; }
+
+/* ---------- render play ---------- */
+function renderPlay(){
+  if(!G) return;
+  var daily = G.mode==='daily';
+  $('playBanner').textContent = daily ? ('☀️ 오늘의 롤붕맨틀 · ' + todayKey()) : '🎲 무작위 한 판';
+  $('playSub').textContent = '출제 풀 '+POOL.length+'개 중 하나 · 시도 ' + G.guesses.length + '회';
+  $('hintBtn').disabled = G.solved || G.gaveUp || G.hintsUsed >= MAX_HINTS;
+  $('giveBtn').disabled = G.solved || G.gaveUp;
+  $('guessBtn').disabled = G.solved || G.gaveUp;
+  $('guessInput').disabled = G.solved || G.gaveUp;
+  $('shareBtn').disabled = !(G.solved || G.gaveUp);
+  if(G.hintsUsed >= MAX_HINTS) $('hintBtn').textContent = '💡 힌트 모두 사용 ('+MAX_HINTS+'/'+MAX_HINTS+')';
+  else if(G.hintsUsed > 0) $('hintBtn').textContent = '💡 힌트 더 받기 ('+G.hintsUsed+'/'+MAX_HINTS+')';
+  else $('hintBtn').textContent = '💡 힌트 받기';
+
+  // hint boxes
+  var hs = buildHints();
+  var hhtml = '';
+  for(var i=0;i<Math.min(G.hintsUsed, hs.length);i++){ hhtml += '<div class="hintbox">'+hs[i]+'</div>'; }
+  $('hintArea').innerHTML = hhtml;
+
+  // latest
+  if(G.guesses.length){
+    var last = G.guesses[G.guesses.length-1];
+    $('latestCard').innerHTML = '<div class="latestcard"><div><div class="lw">'+esc(last.w)+(last.w===G.word?' 🎯':'')+'</div><div class="lp">'+(last.n)+'번째 추측 · 유사도 '+pctOf(last.sim)+'%</div></div><div class="lr">'+rankText(last.rank)+'</div></div>';
+  } else {
+    $('latestCard').innerHTML = '<div class="latestcard" style="background:var(--surface2);border-color:var(--line)"><div><div class="lw" style="font-size:15px">정답 단어는 톡방에서 자주 쓰이는 단어야</div><div class="lp">추측하면 유사도(%)와 전체 순위를 알려줘. 자동완성에서 단어를 골라봐!</div></div></div>';
+  }
+
+  // table sorted by rank
+  var sorted = G.guesses.slice().sort(function(a,b){ return a.rank - b.rank; });
+  $('guessBody').innerHTML = sorted.map(function(g){
+    var pct = pctVal(g.sim);
+    var cls = g.rank===1 ? 'r top' : (g.rank>1000 ? 'r out' : 'r');
+    var isLast = (G.guesses[G.guesses.length-1] === g);
+    return '<tr class="'+(isLast?'latest':'')+'"><td class="n">#'+g.n+'</td><td class="w">'+esc(g.w)+(g.rank===1?' 🎯':'')+'</td>'+
+      '<td class="p"><div style="display:flex;align-items:center;gap:2px"><div class="pbar" style="flex:1"><i style="width:'+Math.max(2,pct)+'%"></i></div><span class="pct">'+pctOf(g.sim)+'%</span></div></td>'+
+      '<td class="'+cls+'">'+rankText(g.rank)+'</td></tr>';
+  }).join('');
+
+  // reveal
+  if(G.solved || G.gaveUp){ renderReveal(); $('revealBox').classList.remove('hidden'); }
+  else { $('revealBox').classList.add('hidden'); }
+
+  // stats line
+  var s = ST2.stats;
+  var streakTxt = daily ? ('연속 정답 <b>'+s.streak+'</b>') : ('총 <b>'+s.played+'</b>판');
+  $('statsLine').innerHTML = '<span>오늘의 롤붕맨틀: '+ (ST2.daily && ST2.daily.solved ? '✅ 성공' : (ST2.daily && ST2.daily.gaveUp ? '🏳️ 포기' : '진행 중 · 시도 '+((ST2.daily&&ST2.daily.guesses)?ST2.daily.guesses.length:0)+'회')) + '</span>'+
+    '<span>'+streakTxt+'</span><span>최고 연속 <b>'+s.maxStreak+'</b></span><span>통산 정답률 <b>'+(s.played? Math.round(s.won/s.played*100):0)+'%</b> ('+s.won+'/'+s.played+')</span>';
+  updateLbCard();
+}
+function rankText(rank){
+  if(rank===1) return '🎯 정답!';
+  return fmtNum(rank)+'위';
+}
+function buildHints(){
+  /* 힌트는 최대 2개: (1) 유사도 100위 이웃 단어 + 소수 둘째 자리 %, (2) 정답 글자 수.
+     두 번째 이웃 단어·마스킹 발췌 같은 다른 힌트는 내보내지 않는다. */
+  var cs = computeSims(G.wi);
+  var nb = -1, k = 0;
+  for(var i=0;i<cs.order.length;i++){
+    var j = cs.order[i];
+    if(j === G.wi) continue;                  /* 정답 자신은 제외 */
+    if(k === 99){ nb = j; break; }            /* 정답 제외 랭킹의 100번째(index 99) */
+    k++;
+  }
+  var hs = [];
+  hs.push(nb >= 0
+    ? ('💡 힌트 1: 유사도 100위 단어 「'+esc(WORDS[nb])+'」 ('+pctOf(cs.sims[nb])+'%)')
+    : '💡 힌트 1: 유사도 100위 단어를 찾지 못했어');
+  hs.push('💡 힌트 2: 정답은 <b>'+G.word.length+'글자</b>예요.');
+  return hs;
+}
+
+function renderReveal(){
+  var p = POOLMAP.get(G.word) || null;
+  var h = '<h3>'+(G.solved?'🎉 정답!':'🏳️ 포기 — 정답 공개')+'</h3><div class="ans">'+esc(G.word)+'</div>';
+  if(!G.solved) h += '<div style="font-size:13px;color:var(--text2);margin-top:2px">'+G.guesses.length+'번 추측하고 포기했어. 다음엔 더 잘할 수 있어!</div>';
+  if(p){
+    h += '<div style="font-weight:800;font-size:13.5px;margin-top:12px">가장 가까운 단어 TOP 15</div><div class="nearlist">';
+    p.top.forEach(function(t){
+      h += '<div class="near"><span class="rk">'+fmtNum(t.rank)+'</span><span class="w">'+esc(t.w)+'</span><span class="pbar"><i style="width:'+Math.max(2,pctVal(t.sim))+'%"></i></span><span class="pc">'+pctOf(t.sim)+'%</span></div>';
+    });
+    h += '</div>';
+    if(p.quotes && p.quotes.length){
+      h += '<div style="font-weight:800;font-size:13.5px;margin-top:12px">톡방에서 이렇게 쓰였어</div>';
+      p.quotes.forEach(function(q){ h += '<blockquote class="q">“'+esc(q.text)+'”<span class="meta"><b>'+esc(q.spk)+'</b> · '+esc(q.date)+'</span></blockquote>'; });
+    }
+    if(p.entryId){
+      var ent = ENTRIES.filter(function(e){ return e.id===p.entryId; })[0];
+      if(ent) h += '<div style="margin-top:10px"><button class="btn teal" data-title="'+esc(ent.title)+'" id="revealWikiBtn">📖 위키 문서 「'+esc(ent.title)+'」 보기</button></div>';
+    }
+  }
+  $('revealBox').innerHTML = h;
+  var b = $('revealWikiBtn');
+  if(b) b.addEventListener('click', function(){ switchTab('wiki'); openArticle(b.getAttribute('data-title')); });
+}
+
+function msg(text, ok){
+  var m = $('playMsg'); m.textContent = text; m.className = 'msg' + (ok?' ok':'');
+}
+
+/* ---------- guess flow ---------- */
+function submitGuess(raw){
+  if(!G) return;
+  var w = String(raw||'').trim().toLowerCase();
+  if(!w){ msg('단어를 입력해줘'); return; }
+  if(G.solved || G.gaveUp){ msg('이미 끝난 판이야 — 🎲 새 판을 시작하거나 내일 다시 봐'); return; }
+  var gi = WIDX.get(w);
+  if(gi===undefined){ msg('“'+w+'”은(는) 롤붕맨틀 사전에 없어. 자동완성 목록에서 골라봐'); return; }
+  if(G.guesses.some(function(g){ return g.w===w; })){ msg('이미 추측한 단어야 ('+rankText(G.rank[gi]+1)+')'); return; }
+  var sim = G.sims[gi], rank = G.rank[gi]+1;
+  G.guesses.push({w:w, sim:sim, rank:rank, n:G.guesses.length+1});
+  if(w===G.word){ G.solved = true; finish(); }
+  persist(); renderPlay();
+  $('guessInput').value=''; hideSuggest($('guessSug'));
+  if(G.solved){ msg('🎉 정답! '+G.guesses.length+'번 만에 맞혔어', true); }
+  else if(rank<=10){ msg('🔥 '+rank+'위! 거의 다 왔어', true); }
+  else { msg(''); }
+  // scroll table into view on mobile
+  if(window.innerWidth < 640){ var tb = document.querySelector('.tablewrap'); if(tb) tb.scrollIntoView({behavior:'smooth', block:'nearest'}); }
+}
+function finish(){
+  if(!G || G.counted) return;
+  G.counted = true;
+  var s = ST2.stats;
+  s.played += 1; if(G.solved) s.won += 1;
+  s.guessTotal += G.guesses.length;
+  if(G.mode==='daily'){
+    if(G.solved){ s.streak += 1; if(s.streak > s.maxStreak) s.maxStreak = s.streak; }
+    else { s.streak = 0; }
+  }
+  persist();
+}
+$('guessBtn').addEventListener('click', function(){ submitGuess($('guessInput').value); });
+$('hintBtn').addEventListener('click', function(){
+  if(!G || G.solved || G.gaveUp) return;
+  if(G.hintsUsed >= MAX_HINTS){ msg('힌트를 다 썼어! 이제 네 힘으로…'); return; }
+  G.hintsUsed += 1; persist(); renderPlay(); msg('');
+});
+$('giveBtn').addEventListener('click', function(){
+  if(!G || G.solved || G.gaveUp) return;
+  G.gaveUp = true; finish(); persist(); renderPlay();
+  msg('정답은 “'+G.word+'” 이었어!', true);
+});
+$('shareBtn').addEventListener('click', function(){
+  if(!G || !(G.solved||G.gaveUp)){ msg('끝나고 공유할 수 있어! 먼저 맞히거나 포기해봐'); return; }
+  shareResult();
+});
+
+function shareResult(){
+  var g = G;
+  var res = g.solved ? (g.guesses.length+'번 만에 정답! (유사도 100.00%)') : ('포기 · 정답은 '+g.word);
+  if(g.solved && g.hintsUsed) res += ' · 힌트 '+g.hintsUsed+'개';
+  var grid = g.guesses.map(function(x){ return x.w===g.word ? '🎯' : (x.sim<0.3?'🟥':(x.sim<0.5?'🟧':(x.sim<0.7?'🟨':'🟩'))); }).join('');
+  var lines = ['🎯 롤붕맨틀 — ' + (g.mode==='daily' ? ('오늘의 단어 ('+todayKey()+')') : '무작위 한 판'), res];
+  if(grid) lines.push(grid);
+  if(g.mode==='daily' && g.solved){
+    var me = loadLbMe(); var tk = todayKey();
+    if(me && me.date===tk && me.entry){
+      var r = lbRankOf(LB_LAST, deviceId());
+      lines.push('🏆 오늘의 리더보드 ' + (r ? r+'위' : '등록됨') + ' (' + me.entry.tries + '트 · ' + (me.entry.hints||0) + '힌트)');
+    } else {
+      lines.push('오늘 '+g.guesses.length+'트 만에 정답! (리더보드 미등록)');
+    }
+  }
+  lines.push('#롤붕맨틀');
+  var text = lines.join('\n');
+  function done(){ toast('복사됐어! 카톡에 붙여넣어 봐 📋'); }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done, function(){ fallbackCopy(text, done); });
+  } else { fallbackCopy(text, done); }
+}
+function fallbackCopy(text, cb){
+  var ta = document.createElement('textarea'); ta.value = text; ta.style.position='fixed'; ta.style.opacity='0';
+  document.body.appendChild(ta); ta.focus(); ta.select();
+  try{ document.execCommand('copy'); cb(); }catch(e){ toast('복사가 안 됐어: ' + text); }
+  document.body.removeChild(ta);
+}
+
+/* ---------- 오늘의 리더보드 (textdb.online 무료 공유 KV, 날짜별 키) ---------- */
+var LB_BASE = 'https://textdb.online/';
+var LB_KEY_BASE = 'lolbung_mantle_lb_v1_z7q4k2';
+var LB_TIMEOUT = 8000;
+var LB_MAX = 100;
+var LB_LAST = [];
+var LB_ONLINE = null;
+var LB_LOADED_DATE = '';
+var LB_BUSY = false;
+
+function lbDayKey(){ return LB_KEY_BASE + '_' + todayKey().replace(/-/g, ''); }
+function lbUrl(){ return LB_BASE + encodeURIComponent(lbDayKey()); }
+function deviceId(){
+  try{ var v = localStorage.getItem('lolbung_device_id'); if(v) return v; }catch(e){}
+  var s = '', cs = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  try{ var a = new Uint8Array(10); crypto.getRandomValues(a); for(var i=0;i<10;i++) s += cs[a[i] % cs.length]; }
+  catch(e){ for(var j=0;j<10;j++) s += cs[Math.floor(Math.random()*cs.length)]; }
+  try{ localStorage.setItem('lolbung_device_id', s); }catch(e){}
+  return s;
+}
+function cleanNick(raw){
+  return String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 12);
+}
+function loadLbMe(){
+  try{
+    var o = JSON.parse(localStorage.getItem('lolbung_mantle_lb_me') || 'null');
+    if(!(o && typeof o === 'object')) return null;
+    /* 오늘 기록인데 정답 단어가 바뀌었으면(날짜별 정답 지정 등) 옛 정답 기준 등록이므로 무효 처리 */
+    if(o.date === todayKey() && o.word && o.word !== dailyWord()) return null;
+    return o;
+  }catch(e){ return null; }
+}
+function saveLbMe(o){ try{ localStorage.setItem('lolbung_mantle_lb_me', JSON.stringify(o)); }catch(e){} }
+function loadLbCache(){
+  try{ var o = JSON.parse(localStorage.getItem('lolbung_mantle_lb_cache_' + todayKey()) || 'null'); return (o && Array.isArray(o.entries)) ? o.entries : []; }catch(e){ return []; }
+}
+function saveLbCache(list){ try{ localStorage.setItem('lolbung_mantle_lb_cache_' + todayKey(), JSON.stringify({entries:list.slice(0, LB_MAX), at:Date.now()})); }catch(e){} }
+function lbNorm(list){
+  var out = [];
+  (Array.isArray(list) ? list : []).forEach(function(en){
+    if(!en || typeof en !== 'object') return;
+    var id = String(en.id || '').slice(0, 40);
+    var nick = cleanNick(en.nick);
+    var tries = parseInt(en.tries, 10), hints = parseInt(en.hints, 10), at = Number(en.at);
+    if(!id || !nick || !(tries >= 1 && tries <= 999)) return;
+    if(isNaN(hints) || hints < 0) hints = 0;
+    if(hints > MAX_HINTS) hints = MAX_HINTS;
+    if(!(at > 0)) at = 0;
+    out.push({id:id, nick:nick, tries:tries, hints:hints, at:at});
+  });
+  return out;
+}
+function lbCmp(a, b){ return (a.tries - b.tries) || (a.hints - b.hints) || (a.at - b.at); }
+function lbBetter(a, b){
+  if(a.tries !== b.tries) return a.tries < b.tries;
+  if(a.hints !== b.hints) return a.hints < b.hints;
+  if(a.at !== b.at) return a.at < b.at;
+  return true;
+}
+function lbMerge(a, b){
+  var map = {}, order = [];
+  (a || []).concat(b || []).forEach(function(en){
+    var k = en.id;
+    if(!map[k]){ map[k] = en; order.push(k); }
+    else if(lbBetter(en, map[k])) map[k] = en;
+  });
+  var out = order.map(function(k){ return map[k]; });
+  out.sort(lbCmp);
+  return out.slice(0, LB_MAX);
+}
+function lbGet(){
+  return new Promise(function(resolve){
+    var ctl = null, opt = {cache:'no-store', mode:'cors', credentials:'omit'}, done = false;
+    try{ ctl = new AbortController(); opt.signal = ctl.signal; }catch(e){}
+    function fin(v){ if(done) return; done = true; clearTimeout(to); resolve(v); }
+    var to = setTimeout(function(){ try{ if(ctl) ctl.abort(); }catch(e){} fin(null); }, LB_TIMEOUT);
+    fetch(lbUrl(), opt).then(function(r){ if(!r.ok) throw new Error('http ' + r.status); return r.text(); })
+      .then(function(t){
+        t = (t || '').trim();
+        if(!t || t === 'null') return fin({entries:[]});
+        var o = JSON.parse(t);
+        var list = (o && Array.isArray(o.entries)) ? o.entries : (Array.isArray(o) ? o : []);
+        fin({entries:list});
+      }).catch(function(){ fin(null); });
+  });
+}
+function lbPost(entries){
+  return new Promise(function(resolve){
+    var body = new URLSearchParams();
+    body.set('key', lbDayKey());
+    body.set('value', JSON.stringify({app:'lolbung-mantle', v:1, day:todayKey(), updatedAt:new Date().toISOString(), entries:entries.slice(0, LB_MAX)}));
+    var ctl = null, opt = {method:'POST', body:body, mode:'cors', cache:'no-store', keepalive:true}, done = false;
+    try{ ctl = new AbortController(); opt.signal = ctl.signal; }catch(e){}
+    function fin(v){ if(done) return; done = true; clearTimeout(to); resolve(v); }
+    var to = setTimeout(function(){ try{ if(ctl) ctl.abort(); }catch(e){} fin(false); }, LB_TIMEOUT);
+    fetch(LB_BASE + 'update', opt).then(function(r){ fin(!!r && r.ok); }).catch(function(){ fin(false); });
+  });
+}
+function lbTimeText(at){
+  try{ return new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul', hour:'2-digit', minute:'2-digit', hour12:false}).format(new Date(at)); }
+  catch(e){ var d = new Date(at); return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); }
+}
+function lbStatus(text, cls){
+  var el = $('lbStatus'); if(!el) return;
+  el.textContent = text || '';
+  el.className = 'lbstatus' + (cls ? ' ' + cls : '');
+}
+function lbRankOf(list, id){
+  for(var i=0;i<(list||[]).length;i++){ if(list[i].id === id) return i+1; }
+  return 0;
+}
+function renderLb(list){
+  var box = $('lbRows'); if(!box) return;
+  while(box.firstChild) box.removeChild(box.firstChild);   /* DOM API + textContent로만 — innerHTML 주입 없음 */
+  LB_LAST = list || [];
+  if(!LB_LAST.length){
+    var emp = document.createElement('div'); emp.className = 'lbempty';
+    emp.textContent = '아직 오늘 등록된 기록이 없어. 첫 번째 주인공이 되어봐!';
+    box.appendChild(emp); return;
+  }
+  var me = deviceId();
+  LB_LAST.slice(0, LB_MAX).forEach(function(en, i){
+    var row = document.createElement('div'); row.className = 'lbrow2' + (en.id === me ? ' me' : '');
+    var rk = document.createElement('span'); rk.className = 'rk';
+    rk.textContent = i === 0 ? '🥇' : (i === 1 ? '🥈' : (i === 2 ? '🥉' : (i + 1) + '위'));
+    var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = en.nick;
+    var tr = document.createElement('span'); tr.className = 'tr'; tr.textContent = en.tries + '트';
+    var ht = document.createElement('span'); ht.className = 'ht';
+    ht.textContent = (en.hints ? en.hints + '힌트' : '노힌트') + ' · ' + lbTimeText(en.at);
+    row.appendChild(rk); row.appendChild(nm); row.appendChild(tr); row.appendChild(ht);
+    box.appendChild(row);
+  });
+}
+function updateLbForm(){
+  if(!G) return;
+  var solved = G.mode === 'daily' && G.solved;
+  var form = $('lbForm'); if(form) form.classList.toggle('hidden', !solved);
+  if(!solved) return;
+  var me = loadLbMe(); var tk = todayKey();
+  var mine = !!(me && me.date === tk && me.entry);
+  var inp = $('lbNick'), btn = $('lbReg');
+  if(inp && !inp.value){
+    inp.value = mine ? (me.entry.nick || '') : (function(){ try{ return localStorage.getItem('lolbung_nick') || ''; }catch(e){ return ''; } })();
+  }
+  if(btn) btn.textContent = mine ? '닉네임 수정' : '기록 등록';
+}
+function lbLoad(manual){
+  var tk = todayKey();
+  LB_LOADED_DATE = tk;
+  var me = loadLbMe();
+  var mineToday = !!(me && me.date === tk && me.entry);
+  if(manual) lbStatus('불러오는 중…');
+  lbGet().then(function(remote){
+    if(remote === null){
+      LB_ONLINE = false;
+      var cached = lbMerge(lbNorm(loadLbCache()), mineToday ? lbNorm([me.entry]) : []);
+      renderLb(cached);
+      lbStatus('오프라인 — 이 기기에 저장된 기록만 보여주고 있어. 새로고침을 눌러 다시 시도해봐.', 'err');
+      return;
+    }
+    LB_ONLINE = true;
+    var base = lbNorm(remote.entries);
+    var hasMine = mineToday && base.some(function(x){ return x.id === me.entry.id; });
+    if(mineToday && !hasMine){
+      base = lbMerge(base, lbNorm([me.entry]));
+      // 아직 서버에 못 올라간 내 기록(오프라인 등록 등)을 자동 재전송
+      if(me.pending && !LB_BUSY){
+        lbPost(base).then(function(ok){ if(ok){ me.pending = false; saveLbMe(me); saveLbCache(base); if($('lbStatus')) lbStatus('오늘 등록 완료 — ' + me.entry.nick + ' · ' + me.entry.tries + '트', 'ok'); } });
+      }
+    }
+    saveLbCache(base);
+    renderLb(base);
+    if(mineToday){
+      var r = lbRankOf(base, deviceId());
+      lbStatus('오늘 등록 완료 — ' + me.entry.nick + ' · ' + me.entry.tries + '트' + (r ? ' · 현재 ' + r + '위' : '') + (me.pending ? ' (서버 재전송 중…)' : ''), 'ok');
+    } else if(G && G.mode === 'daily' && G.solved){
+      lbStatus('🎉 맞혔어! 닉네임을 입력하고 「기록 등록」을 누르면 오늘의 리더보드에 올라가.', 'ok');
+    } else {
+      lbStatus('오늘의 롤붕맨틀을 맞히면 닉네임을 등록할 수 있어. (지금 ' + base.length + '명 등록됨)');
+    }
+  });
+}
+function updateLbCard(){
+  var daily = !!(G && G.mode === 'daily');
+  var card = $('lbCard'); if(!card) return;
+  card.classList.toggle('hidden', !daily);
+  if(!daily) return;
+  $('lbDate').textContent = todayKey();
+  updateLbForm();
+  if(LB_LOADED_DATE !== todayKey()){ lbLoad(false); }
+  else if(G.solved && !LB_BUSY && LB_ONLINE !== null){
+    var me = loadLbMe(); var tk = todayKey();
+    if(!(me && me.date === tk && me.entry)) lbStatus('🎉 맞혔어! 닉네임을 입력하고 「기록 등록」을 누르면 오늘의 리더보드에 올라가.', 'ok');
+  }
+}
+function lbRegister(){
+  if(LB_BUSY) return;
+  if(!G || G.mode !== 'daily' || !G.solved){ lbStatus('오늘의 롤붕맨틀을 맞힌 뒤에 등록할 수 있어.'); return; }
+  var nick = cleanNick($('lbNick') ? $('lbNick').value : '');
+  if(!nick){ lbStatus('닉네임을 입력해줘 (최대 12자).', 'err'); if($('lbNick')) $('lbNick').focus(); return; }
+  try{ localStorage.setItem('lolbung_nick', nick); }catch(e){}
+  var tk = todayKey();
+  var entry = {id:deviceId(), nick:nick, tries:G.guesses.length, hints:G.hintsUsed, at:Date.now()};
+  var prev = loadLbMe();
+  if(prev && prev.date === tk && prev.entry && prev.entry.id === entry.id){
+    if(prev.entry.nick === nick && !prev.pending && LB_ONLINE !== false){ lbStatus('이미 오늘 등록했어 — ' + nick + ' · ' + prev.entry.tries + '트', 'ok'); return; }
+    // 같은 기기 재등록: 처음 등록한 시도 수·힌트·시각 유지, 닉네임만 수정
+    entry.tries = prev.entry.tries; entry.hints = prev.entry.hints; entry.at = prev.entry.at;
+  }
+  LB_BUSY = true; if($('lbReg')) $('lbReg').disabled = true;
+  lbStatus('등록 중…');
+  lbGet().then(function(remote){
+    var base = remote ? lbNorm(remote.entries) : lbNorm(loadLbCache());
+    var merged = lbMerge(base, [entry]);
+    if(remote === null){
+      saveLbMe({date:tk, entry:entry, pending:true, word:G.word}); saveLbCache(merged);
+      LB_BUSY = false; if($('lbReg')) $('lbReg').disabled = false;
+      renderLb(merged); updateLbForm();
+      lbStatus('지금은 서버에 연결이 안 돼 — 이 기기에 저장해뒀어. 잠시 뒤 ↻ 새로고침을 눌러 다시 등록해줘.', 'err');
+      return;
+    }
+    return lbPost(merged).then(function(ok){
+      LB_BUSY = false; if($('lbReg')) $('lbReg').disabled = false;
+      if(ok){
+        LB_ONLINE = true;
+        saveLbMe({date:tk, entry:entry, pending:false, word:G.word});
+        saveLbCache(merged);
+        renderLb(merged); updateLbForm();
+        var r = lbRankOf(merged, entry.id);
+        lbStatus('오늘 기록 등록 완료! ' + entry.nick + ' · ' + entry.tries + '트' + (entry.hints ? ' · ' + entry.hints + '힌트' : '') + (r ? ' · 현재 ' + r + '위' : ''), 'ok');
+        toast(r === 1 ? '🥇 오늘의 1위로 등록됐어!' : (r ? '리더보드 ' + r + '위로 등록됐어!' : '등록 완료!'));
+      } else {
+        saveLbMe({date:tk, entry:entry, pending:true, word:G.word});
+        updateLbForm();
+        lbStatus('등록에 실패했어 — 잠시 후 「기록 등록」을 다시 눌러줘. (기기에는 저장해뒀어)', 'err');
+      }
+    });
+  });
+}
+$('lbRefresh').addEventListener('click', function(){ if(LB_BUSY) return; lbLoad(true); });
+$('lbReg').addEventListener('click', lbRegister);
+$('lbNick').addEventListener('keydown', function(ev){ if(ev.key === 'Enter'){ ev.preventDefault(); lbRegister(); } });
+
+/* ---------- explorer ---------- */
+var explorerRun = null;
+function renderExplorerExamples(){
+  $('explorerExamples').innerHTML = ['녹음기','엄대엄','보안관','명명백백','서창근','피즈','토트넘','배그','어흐','줴줴이야','학치킨','파랑'].filter(function(w){ return WIDX.has(w); }).map(function(w){
+    return '<button class="chip" data-word="'+esc(w)+'">'+esc(w)+'</button>';
+  }).join('');
+  $('explorerMsg').textContent = '아무 단어나 입력해 보면, 이 톡방 문맥에서 가장 비슷하게 쓰이는 단어 TOP 20을 보여 줄게.';
+}
+$('explorerExamples').addEventListener('click', function(ev){
+  var b = ev.target.closest('[data-word]'); if(!b) return;
+  var w = b.getAttribute('data-word'); $('explorerInput').value = w; runExplorer(w);
+});
+function runExplorer(raw){
+  var w = String(raw||'').trim().toLowerCase();
+  if(!w) return;
+  var gi = WIDX.get(w);
+  if(gi===undefined){
+    $('explorerList').innerHTML = '';
+    $('explorerFoot').innerHTML = '';
+    $('explorerMsg').textContent = '“'+w+'”은(는) 사전에 없어. 사전에는 톡방에서 자주 쓰인 '+fmtNum(N)+'개 단어만 들어 있어 — 자동완성에서 골라봐.';
+    $('explorerMsg').style.color = 'var(--red)';
+    return;
+  }
+  $('explorerMsg').style.color = 'var(--text2)';
+  var cs = computeSims(gi);
+  var top = [];
+  for(var k=0;k<cs.order.length && top.length<20;k++){ var j = cs.order[k]; if(j===gi) continue; top.push(j); }
+  var winfo = DF[gi];
+  $('explorerMsg').textContent = '“'+w+'” — 톡방 '+fmtNum(winfo)+'개 메시지에 등장. 이 단어와 가장 비슷하게 쓰인 단어 20개:';
+  $('explorerList').innerHTML = top.map(function(j, k2){
+    var pct = pctVal(cs.sims[j]);
+    return '<button class="exrow" data-word="'+esc(WORDS[j])+'"><span class="rk">'+(k2+1)+'</span><span class="w">'+esc(WORDS[j])+'</span><span class="pbar"><i style="width:'+Math.max(2,pct)+'%"></i></span><span class="pc">'+pctOf(cs.sims[j])+'%</span></button>';
+  }).join('');
+  var ent = ENTRIES.filter(function(e){ return e.wikiWord===w || e.title===w; })[0];
+  $('explorerFoot').innerHTML = ent ? '<button class="btn teal" id="expWikiBtn" data-title="'+esc(ent.title)+'">📖 위키 문서 「'+esc(ent.title)+'」 보기</button>' : '';
+  var b = $('expWikiBtn');
+  if(b) b.addEventListener('click', function(){ switchTab('wiki'); openArticle(b.getAttribute('data-title')); });
+}
+$('explorerList').addEventListener('click', function(ev){
+  var r = ev.target.closest('.exrow'); if(!r) return;
+  var w = r.getAttribute('data-word'); $('explorerInput').value = w; runExplorer(w);
+});
+var closeExpSug = attachAutocomplete($('explorerInput'), $('explorerSug'), function(w){ if(w) runExplorer(w); });
+$('explorerBtn').addEventListener('click', function(){ runExplorer($('explorerInput').value); });
+
+function openExplorer(word){
+  switchTab('mantle');
+  setMode('explorer');
+  $('explorerInput').value = word;
+  runExplorer(word);
+  window.scrollTo({top:0, behavior:'instant'});
+}
+
+/* ---------- 테스트/디버그용 훅 ---------- */
+try{
+  window.__lolbungTest = {
+    answer: function(){ return G ? G.word : null; },
+    near: function(k){ if(!G) return []; var p = POOLMAP.get(G.word); return p ? p.top.slice(0,k).map(function(t){ return t.w; }) : []; },
+    state: function(){ return G ? {word:G.word, guesses:G.guesses.length, solved:G.solved, gaveUp:G.gaveUp, hints:G.hintsUsed, mode:G.mode} : null; },
+    lb: function(){ return {key:lbDayKey(), url:lbUrl(), online:LB_ONLINE, entries:LB_LAST, me:loadLbMe()}; },
+    resetLbMe: function(){ try{ localStorage.removeItem('lolbung_mantle_lb_me'); localStorage.removeItem('lolbung_mantle_lb_cache_' + todayKey()); }catch(e){} }
+  };
+}catch(e){}
+
+/* ---------- boot route ---------- */
+(function boot(){
+  var h = location.hash || '';
+  if(h.indexOf('doc=') >= 0){
+    openArticle(decodeURIComponent(h.split('doc=')[1]));
+  } else if(h.indexOf('wiki') >= 0){
+    switchTab('wiki');
+  } else if(h.indexOf('main') >= 0 || h.indexOf('mantle') >= 0){
+    initMantle();
+    var m = h.match(/word=([^&]+)/);
+    if(m){ openExplorer(decodeURIComponent(m[1])); } else { switchTab('mantle'); }
+  } else {
+    /* 해시 없는 루트: 롤붕맨틀(오늘의 롤붕맨틀)이 기본 화면 */
+    switchTab('mantle');
+  }
+})();
+
+})();
+</script>
+</body>
+</html>

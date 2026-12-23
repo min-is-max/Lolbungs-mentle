@@ -1,0 +1,19 @@
+# 원본 카톡 내보내기와 중간 데이터 — 개인정보가 들어 있으므로 절대 커밋하지 않는다
+data/
+raw/
+*.pkl
+*.npz
+*_preview.txt
+*_preview.json
+
+# 파이썬
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS / 에디터
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

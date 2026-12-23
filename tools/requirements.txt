@@ -1,0 +1,4 @@
+# 롤붕이 나무위키 · 롤붕맨틀 파이프라인 의존성
+# (merge / build / poolgen 은 표준 라이브러리만, analyze 만 numpy·scipy 가 필요하다)
+numpy>=1.26
+scipy>=1.11
